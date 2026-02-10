@@ -10,17 +10,23 @@
     "frontendDist": "../dist"
   },
   "app": {
+    "macOSPrivateApi": true,
     "windows": [
       {
         "title": "MewTools",
-        "width": 800,
-        "height": 600,
+        "width": 700,
+        "height": 500,
         "center": true,
         "resizable": true,
+        "visible": false,
+        "skipTaskbar": true,
         "alwaysOnTop": true,
-        "decorations": true,
-        "transparent": false,
-        "focus": true
+        "decorations": false,
+        "transparent": true,
+        "focus": true,
+        "fullscreen": false,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true
       }
     ],
     "security": {

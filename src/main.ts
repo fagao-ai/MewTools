@@ -3,6 +3,8 @@ import App from "./App.vue";
 
 // PrimeVue
 import PrimeVue from 'primevue/config';
+import ConfirmationService from 'primevue/confirmationservice';
+import ToastService from 'primevue/toastservice';
 import Aura from '@primevue/themes/aura';
 import 'primeicons/primeicons.css';
 
@@ -19,5 +21,9 @@ app.use(PrimeVue, {
     }
   }
 });
+
+// Register PrimeVue services
+app.use(ConfirmationService);
+app.use(ToastService);
 
 app.mount("#app");

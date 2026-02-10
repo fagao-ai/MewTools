@@ -227,8 +227,8 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   height: 100%;
-  padding: 16px;
-  gap: 16px;
+  padding: 12px;
+  gap: 12px;
 }
 
 .settings-section {
@@ -302,7 +302,7 @@ onMounted(() => {
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
   min-height: 0;
 }
 
@@ -348,7 +348,7 @@ onMounted(() => {
   font-size: 13px;
   line-height: 1.6;
   resize: none;
-  min-height: 80px;
+  min-height: 60px;
 }
 
 .textarea:focus {
@@ -370,10 +370,11 @@ onMounted(() => {
 
 .info-section {
   margin-top: auto;
+  flex-shrink: 0;
 }
 
 .info-box {
-  padding: 12px;
+  padding: 10px;
   background: #e8f4fd;
   border-left: 3px solid #3b82f6;
   border-radius: 4px;

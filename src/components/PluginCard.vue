@@ -52,10 +52,11 @@ defineEmits<{
 .plugin-card {
   display: flex;
   align-items: center;
-  padding: 12px 20px;
+  padding: 10px 20px;
   cursor: pointer;
   transition: background-color 0.2s;
   border-left: 3px solid transparent;
+  min-height: 0;
 }
 
 .plugin-card:hover {
@@ -68,8 +69,8 @@ defineEmits<{
 }
 
 .plugin-icon {
-  width: 40px;
-  height: 40px;
+  width: 36px;
+  height: 36px;
   margin-right: 12px;
   flex-shrink: 0;
 }
@@ -103,13 +104,13 @@ defineEmits<{
   font-size: 14px;
   font-weight: 600;
   color: var(--text-primary, #000);
-  margin-bottom: 2px;
+  margin-bottom: 1px;
 }
 
 .plugin-description {
   font-size: 12px;
   color: var(--text-secondary, #666);
-  margin-bottom: 4px;
+  margin-bottom: 2px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -117,17 +118,17 @@ defineEmits<{
 
 .plugin-keywords {
   display: flex;
-  gap: 6px;
+  gap: 4px;
   flex-wrap: wrap;
 }
 
 .keyword {
   display: inline-block;
-  padding: 2px 8px;
+  padding: 1px 6px;
   background: var(--keyword-bg, #e0e0e0);
   color: var(--text-secondary, #666);
-  border-radius: 4px;
-  font-size: 11px;
+  border-radius: 3px;
+  font-size: 10px;
 }
 
 .plugin-meta {

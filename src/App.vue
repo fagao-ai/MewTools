@@ -1,42 +1,36 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from 'vue';
+import { ref, onMounted } from 'vue';
 import QuickLauncher from './components/QuickLauncher.vue';
+import Toast from 'primevue/toast';
+import ConfirmDialog from 'primevue/confirmdialog';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 
 const launcherRef = ref<InstanceType<typeof QuickLauncher> | null>(null);
 
-// Toggle launcher
-function toggleLauncher() {
-  launcherRef.value?.toggle();
-}
-
-onMounted(() => {
+onMounted(async () => {
   console.log('[MewTools] Application initialized');
   console.log('[MewTools] Press Cmd+K (Mac) or Alt+K (Win/Linux) to toggle launcher');
 
-  // Use document keyboard listener (works when window is focused)
-  document.addEventListener('keydown', handleKeyDown);
+  const appWindow = getCurrentWindow();
+
+  // Listen for window show/hide events
+  await appWindow.onFocusChanged(({ payload: focused }) => {
+    if (focused) {
+      // Window gained focus, show launcher
+      launcherRef.value?.show();
+    }
+  });
+
+  // Auto-show launcher on first load
+  launcherRef.value?.show();
 });
-
-onUnmounted(() => {
-  document.removeEventListener('keydown', handleKeyDown);
-});
-
-// Keyboard handler
-function handleKeyDown(event: KeyboardEvent) {
-  const isMac = navigator.platform.toUpperCase().indexOf('MAC') >= 0;
-
-  // Cmd+K on Mac, Alt+K on Windows/Linux
-  if ((isMac && event.metaKey && event.key === 'k') ||
-      (!isMac && event.altKey && event.key === 'k')) {
-    event.preventDefault();
-    toggleLauncher();
-  }
-}
 </script>
 
 <template>
   <div class="app">
     <QuickLauncher ref="launcherRef" />
+    <Toast />
+    <ConfirmDialog />
   </div>
 </template>
 
@@ -47,6 +41,10 @@ function handleKeyDown(event: KeyboardEvent) {
   box-sizing: border-box;
 }
 
+html, body {
+  background-color: transparent !important;
+}
+
 :root {
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell,
     'Open Sans', 'Helvetica Neue', sans-serif;
@@ -55,7 +53,7 @@ function handleKeyDown(event: KeyboardEvent) {
   font-weight: 400;
 
   color: #0f0f0f;
-  background-color: #f6f6f6;
+  background-color: transparent;
 
   font-synthesis: none;
   text-rendering: optimizeLegibility;
@@ -67,12 +65,13 @@ function handleKeyDown(event: KeyboardEvent) {
 body {
   margin: 0;
   min-height: 100vh;
+  background-color: transparent;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
     color: #f6f6f6;
-    background-color: #1a1a1a;
+    background-color: transparent;
   }
 }
 </style>
@@ -82,5 +81,6 @@ body {
   width: 100vw;
   height: 100vh;
   overflow: hidden;
+  background-color: transparent;
 }
 </style>

@@ -1,63 +1,130 @@
 <template>
-  <div v-if="visible" class="quick-launcher" @keydown="handleKeyDown">
-    <!-- Show search bar and plugin list only when no plugin is active -->
-    <template v-if="!activePlugin">
-      <PluginSearchBar
-        v-model="query"
-        :placeholder="placeholder"
-        @input="handleSearch"
-        @clear="handleClear"
+  <div class="launcher-wrapper">
+    <!-- Quick Launcher -->
+    <div v-if="visible" class="quick-launcher" @keydown="handleKeyDown">
+      <!-- Show search bar and plugin list only when no plugin is active -->
+      <div v-if="!activePlugin" class="launcher-content">
+        <div class="search-header">
+          <PluginSearchBar
+            v-model="query"
+            :placeholder="placeholder"
+            @input="handleSearch"
+            @clear="handleClear"
+          />
+          <button
+            class="settings-button"
+            @click="openPluginManager"
+            title="Plugin Manager"
+          >
+            <i class="pi pi-cog"></i>
+          </button>
+        </div>
+
+        <div v-if="filteredPlugins.length > 0" class="plugin-list">
+          <PluginCard
+            v-for="(plugin, index) in filteredPlugins"
+            :key="plugin.manifest.id"
+            :plugin="plugin.manifest"
+            :selected="index === selectedIndex"
+            @click="selectPlugin(index)"
+          />
+        </div>
+
+        <div v-else class="no-results">
+          <p>No plugins found</p>
+        </div>
+      </div>
+
+      <!-- Show plugin container when a plugin is active -->
+      <PluginContainer
+        v-if="activePlugin"
+        :plugin-id="activePlugin.manifest.id"
+        :component="activePlugin.api.component"
+        :query="query"
+        @close="deactivatePlugin"
       />
+    </div>
 
-      <div v-if="filteredPlugins.length > 0" class="plugin-list">
-        <PluginCard
-          v-for="(plugin, index) in filteredPlugins"
-          :key="plugin.manifest.id"
-          :plugin="plugin.manifest"
-          :selected="index === selectedIndex"
-          @click="selectPlugin(index)"
-        />
-      </div>
-
-      <div v-else class="no-results">
-        <p>No plugins found</p>
-      </div>
-    </template>
-
-    <!-- Show plugin container when a plugin is active -->
-    <PluginContainer
-      v-if="activePlugin"
-      :plugin-id="activePlugin.manifest.id"
-      :component="activePlugin.api.component"
-      :query="query"
-      @close="deactivatePlugin"
-    />
+    <!-- Plugin Manager Dialog (outside of v-if="visible") -->
+    <Dialog
+      v-model:visible="managerVisible"
+      header="Plugin Manager"
+      :style="{ width: '90vw', height: '80vh' }"
+      :maximizable="true"
+      modal
+      :dismissableMask="true"
+      @hide="handleManagerClose"
+    >
+      <PluginManager />
+    </Dialog>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
-import type { LoadedPlugin } from '../types/plugin';
+import Dialog from 'primevue/dialog';
+import { getCurrentWindow, LogicalSize } from '@tauri-apps/api/window';
+import type { LoadedPlugin, PluginManifest } from '../types/plugin';
 import { pluginRegistry } from '../core/plugin-registry';
 import { pluginLoader } from '../core/plugin-loader';
 import PluginSearchBar from './PluginSearchBar.vue';
 import PluginCard from './PluginCard.vue';
 import PluginContainer from './PluginContainer.vue';
+import PluginManager from './PluginManager.vue';
+
+const appWindow = getCurrentWindow();
 
 const visible = ref(false);
 const query = ref('');
 const selectedIndex = ref(0);
 const activePlugin = ref<LoadedPlugin | null>(null);
+const managerVisible = ref(false);
+const availablePlugins = ref<PluginManifest[]>([]);
 
 const placeholder = computed(() => {
   return 'Search plugins...';
 });
 
 const filteredPlugins = computed(() => {
+  // Create lightweight plugin objects from manifests
+  const plugins = availablePlugins.value.map(manifest => ({
+    manifest,
+    enabled: true,
+    loaded: false,
+    api: {} as any,
+  }));
+
   if (!query.value) {
-    return pluginRegistry.getEnabled();
+    return plugins;
   }
-  return pluginRegistry.search(query.value);
+
+  // Search by name, keywords, and description
+  const lowerQuery = query.value.toLowerCase();
+  return plugins.filter(plugin => {
+    const manifest = plugin.manifest;
+
+    // Check name
+    if (manifest.name.toLowerCase().includes(lowerQuery)) {
+      return true;
+    }
+
+    // Check keywords
+    if (manifest.activation.keywords.some(k => k.toLowerCase().includes(lowerQuery))) {
+      return true;
+    }
+
+    // Check description
+    if (manifest.description?.toLowerCase().includes(lowerQuery)) {
+      return true;
+    }
+
+    // Check triggers
+    if (manifest.activation.triggers?.some(t => query.value.startsWith(t))) {
+      return true;
+    }
+
+    return false;
+  });
 });
 
 // Reset selected index when filtered plugins change
@@ -116,15 +183,42 @@ function handleKeyDown(event: KeyboardEvent) {
 }
 
 async function selectPlugin(index: number) {
-  const plugin = filteredPlugins.value[index];
-  if (!plugin) return;
+  const pluginWrapper = filteredPlugins.value[index];
+  if (!pluginWrapper) return;
 
   selectedIndex.value = index;
-  activePlugin.value = plugin;
+
+  // Load plugin if not already loaded
+  let loadedPlugin = pluginRegistry.get(pluginWrapper.manifest.id);
+  if (!loadedPlugin) {
+    console.log(`[QuickLauncher] Loading plugin: ${pluginWrapper.manifest.id}`);
+    const success = await pluginLoader.loadPlugin(pluginWrapper.manifest.id, query.value);
+    if (!success) {
+      console.error(`[QuickLauncher] Failed to load plugin: ${pluginWrapper.manifest.id}`);
+      return;
+    }
+    loadedPlugin = pluginRegistry.get(pluginWrapper.manifest.id);
+    if (!loadedPlugin) {
+      console.error(`[QuickLauncher] Plugin not found in registry after loading`);
+      return;
+    }
+  }
+
+  activePlugin.value = loadedPlugin;
+
+  // Enlarge window when plugin is activated
+  try {
+    console.log('[QuickLauncher] Resizing window to 800x600');
+    await appWindow.setSize(new LogicalSize(800, 600));
+    await appWindow.center();
+    console.log('[QuickLauncher] Window resized successfully');
+  } catch (err) {
+    console.error('[QuickLauncher] Failed to resize window:', err);
+  }
 
   // Call onActivate hook
-  if (plugin.api.onActivate) {
-    await plugin.api.onActivate(query.value);
+  if (loadedPlugin.api.onActivate) {
+    await loadedPlugin.api.onActivate(query.value);
   }
 }
 
@@ -133,18 +227,43 @@ async function deactivatePlugin() {
     await activePlugin.value.api.onDeactivate();
   }
   activePlugin.value = null;
+
+  // Restore window size when plugin is closed
+  try {
+    console.log('[QuickLauncher] Restoring window to 700x500');
+    await appWindow.setSize(new LogicalSize(700, 500));
+    await appWindow.center();
+    console.log('[QuickLauncher] Window restored successfully');
+  } catch (err) {
+    console.error('[QuickLauncher] Failed to restore window:', err);
+  }
 }
 
-function show() {
+async function show() {
   visible.value = true;
   selectedIndex.value = 0;
   query.value = '';
+
+  // Actually show the window
+  try {
+    await appWindow.show();
+    await appWindow.setFocus();
+  } catch (err) {
+    console.error('[QuickLauncher] Failed to show window:', err);
+  }
 }
 
-function hide() {
+async function hide() {
   visible.value = false;
   activePlugin.value = null;
   query.value = '';
+
+  // Actually hide the window
+  try {
+    await appWindow.hide();
+  } catch (err) {
+    console.error('[QuickLauncher] Failed to hide window:', err);
+  }
 }
 
 function toggle() {
@@ -153,6 +272,21 @@ function toggle() {
   } else {
     show();
   }
+}
+
+async function openPluginManager() {
+  managerVisible.value = true;
+  hide(); // 隐藏快速启动器
+
+  // 放大窗口以显示插件管理器
+  await appWindow.setSize(new LogicalSize(1200, 800));
+  await appWindow.center();
+}
+
+async function handleManagerClose() {
+  // 恢复窗口大小
+  await appWindow.setSize(new LogicalSize(700, 500));
+  await appWindow.center();
 }
 
 // Listen for custom events
@@ -168,6 +302,12 @@ onMounted(() => {
   window.addEventListener('mew-launcher-show', handleShowEvent);
   window.addEventListener('mew-launcher-hide', handleHideEvent);
 
+  // Listen for plugin events to refresh the list
+  window.addEventListener('plugin-installed', handlePluginChange);
+  window.addEventListener('plugin-uninstalled', handlePluginChange);
+  window.addEventListener('plugin-enabled', handlePluginChange);
+  window.addEventListener('plugin-disabled', handlePluginChange);
+
   // Initialize plugins
   initializePlugins();
 });
@@ -175,17 +315,33 @@ onMounted(() => {
 onUnmounted(() => {
   window.removeEventListener('mew-launcher-show', handleShowEvent);
   window.removeEventListener('mew-launcher-hide', handleHideEvent);
+  window.removeEventListener('plugin-installed', handlePluginChange);
+  window.removeEventListener('plugin-uninstalled', handlePluginChange);
+  window.removeEventListener('plugin-enabled', handlePluginChange);
+  window.removeEventListener('plugin-disabled', handlePluginChange);
 });
+
+function handlePluginChange() {
+  // Refresh plugin list when plugins are installed/uninstalled/enabled/disabled
+  initializePlugins();
+}
 
 async function initializePlugins() {
   try {
+    // Discover all plugins
     const manifests = await pluginLoader.discoverPlugins();
     console.log(`[QuickLauncher] Found ${manifests.length} plugins`);
 
-    // Load autoload plugins
+    // Store all discovered plugins
+    availablePlugins.value = manifests;
+
+    // Optionally preload autoload plugins in the background
     for (const manifest of manifests) {
       if (manifest.activation.autoload) {
-        await pluginLoader.loadPlugin(manifest.id);
+        // Load in background without blocking
+        pluginLoader.loadPlugin(manifest.id).catch(err => {
+          console.warn(`[QuickLauncher] Failed to preload plugin ${manifest.id}:`, err);
+        });
       }
     }
   } catch (error) {
@@ -202,42 +358,71 @@ defineExpose({
 </script>
 
 <style scoped>
+.launcher-wrapper {
+  width: 100%;
+  height: 100%;
+}
+
 .quick-launcher {
-  position: fixed;
-  top: 10%;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 90%;
-  max-width: 700px;
+  width: 100%;
+  height: 100%;
   background: var(--bg-color, #ffffff);
   border-radius: 12px;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
   overflow: hidden;
-  z-index: 9999;
-  animation: slideDown 0.2s ease-out;
-  transition: max-width 0.3s ease, top 0.3s ease;
+  display: flex;
+  flex-direction: column;
+  animation: fadeIn 0.2s ease-out;
 }
 
-/* When plugin is active, make window larger */
-.quick-launcher:has(.plugin-container) {
-  max-width: 800px;
-  top: 5%;
-}
-
-@keyframes slideDown {
+@keyframes fadeIn {
   from {
     opacity: 0;
-    transform: translateX(-50%) translateY(-20px);
   }
   to {
     opacity: 1;
-    transform: translateX(-50%) translateY(0);
   }
 }
 
+.launcher-content {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+}
+
+.search-header {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  flex-shrink: 0;
+}
+
+.settings-button {
+  background: transparent;
+  border: none;
+  border-left: 1px solid var(--border-color, #e0e0e0);
+  color: var(--text-secondary, #666);
+  cursor: pointer;
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s;
+  font-size: 18px;
+  flex-shrink: 0;
+}
+
+.settings-button:hover {
+  background: var(--hover-bg, #f0f0f0);
+  color: var(--text-primary, #333);
+}
+
 .plugin-list {
-  max-height: 400px;
   overflow-y: auto;
+  flex: 1;
+  min-height: 0;
 }
 
 /* Custom scrollbar */
@@ -259,9 +444,14 @@ defineExpose({
 }
 
 .no-results {
-  padding: 40px 20px;
+  padding: 20px;
   text-align: center;
   color: var(--text-secondary, #666);
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
 }
 
 .no-results p {
@@ -274,6 +464,8 @@ defineExpose({
   .quick-launcher {
     --bg-color: #2a2a2a;
     --text-secondary: #999;
+    --text-primary: #fff;
+    --hover-bg: #3a3a3a;
     --scrollbar-thumb: #444;
     --scrollbar-thumb-hover: #555;
   }

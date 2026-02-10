@@ -42,6 +42,12 @@ impl From<serde_json::Error> for PluginError {
     }
 }
 
+impl From<zip::result::ZipError> for PluginError {
+    fn from(err: zip::result::ZipError) -> Self {
+        PluginError::IoError(format!("ZIP error: {}", err))
+    }
+}
+
 /// Plugin metadata
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PluginMetadata {

@@ -3,9 +3,11 @@ mod plugins;
 mod commands;
 
 use std::fs;
-use plugin_system::PluginLoader;
+use std::sync::Mutex;
+use plugin_system::{PluginLoader, PluginPackager, PluginInstaller};
 use commands::*;
 use tauri::Manager;
+use tauri_plugin_global_shortcut::GlobalShortcutExt;
 
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
 #[tauri::command]
@@ -19,6 +21,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             // Get app data directory
             let app_data_dir = app.path().app_data_dir()
@@ -54,14 +57,38 @@ pub fn run() {
             };
 
             // Initialize plugin loader
-            let loader = PluginLoader::new(plugins_dir.clone(), app_data_dir);
+            let loader = PluginLoader::new(plugins_dir.clone(), app_data_dir.clone());
 
-            // Discover plugins
+            // Initialize plugin installer
+            let user_plugins_dir = app_data_dir.join("plugins");
+            let metadata_path = app_data_dir.join("plugin-metadata.json");
+            let mut installer = PluginInstaller::new(user_plugins_dir, metadata_path)
+                .expect("Failed to initialize plugin installer");
+
+            // Discover plugins and register builtin ones
             match loader.discover_plugins() {
                 Ok(plugins) => {
                     println!("Discovered {} plugins", plugins.len());
-                    for plugin in plugins {
+                    for plugin in &plugins {
                         println!("  - {} ({})", plugin.name, plugin.id);
+
+                        // Register builtin plugins in metadata
+                        let plugin_path = if cfg!(debug_assertions) {
+                            // Development mode: plugins from project directory
+                            let type_str = match plugin.plugin_type {
+                                plugin_system::PluginType::Frontend => "frontend",
+                                plugin_system::PluginType::Backend => "backend",
+                                plugin_system::PluginType::Hybrid => "hybrid",
+                            };
+                            plugins_dir.join(type_str).join(&plugin.id)
+                        } else {
+                            // Production mode: would need different path
+                            plugins_dir.join("frontend").join(&plugin.id)
+                        };
+
+                        if let Err(e) = installer.register_builtin_plugin(plugin, &plugin_path) {
+                            eprintln!("Failed to register builtin plugin {}: {}", plugin.id, e);
+                        }
                     }
                 }
                 Err(e) => {
@@ -69,8 +96,64 @@ pub fn run() {
                 }
             }
 
-            // Store loader in app state
+            // Initialize plugin packager
+            let packager = PluginPackager::new(plugins_dir.clone());
+
+            // Store in app state
             app.manage(loader);
+            app.manage(packager);
+            app.manage(Mutex::new(installer));
+
+            // Get main window and ensure it's hidden initially
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.hide();
+
+                #[cfg(target_os = "macos")]
+                {
+                    use tauri::WebviewWindow;
+                    // Additional macOS-specific window setup
+                    let _ = window.set_always_on_top(true);
+                }
+            }
+
+            // Register global shortcut to toggle launcher
+            use tauri_plugin_global_shortcut::{Code, Modifiers, ShortcutState};
+
+            let handle = app.handle().clone();
+
+            // Register Cmd+K (Mac) or Alt+K (Windows/Linux)
+            #[cfg(target_os = "macos")]
+            let shortcut = tauri_plugin_global_shortcut::Shortcut::new(
+                Some(Modifiers::SUPER),
+                Code::KeyK,
+            );
+
+            #[cfg(not(target_os = "macos"))]
+            let shortcut = tauri_plugin_global_shortcut::Shortcut::new(
+                Some(Modifiers::ALT),
+                Code::KeyK,
+            );
+
+            app.global_shortcut().on_shortcut(shortcut, move |_app, _shortcut, event| {
+                if event.state == ShortcutState::Released {
+                    if let Some(window) = handle.get_webview_window("main") {
+                        let is_visible = window.is_visible().unwrap_or(false);
+                        println!("[Shortcut] Window visible: {}", is_visible);
+
+                        if is_visible {
+                            println!("[Shortcut] Hiding window");
+                            let _ = window.hide();
+                        } else {
+                            println!("[Shortcut] Showing window");
+                            let _ = window.show();
+                            let _ = window.set_focus();
+                            let _ = window.center();
+                        }
+                    }
+                }
+            })?;
+
+            println!("Global shortcut registered: Cmd+K (Mac) or Alt+K (Windows/Linux)");
 
             Ok(())
         })
@@ -84,6 +167,13 @@ pub fn run() {
             plugin_check_permissions,
             plugin_resolve_path,
             plugin_read_file,
+            // Plugin management commands
+            plugin_package,
+            plugin_install,
+            plugin_uninstall,
+            plugin_enable,
+            plugin_disable,
+            plugin_list_installed,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

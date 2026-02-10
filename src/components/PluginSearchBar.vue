@@ -82,9 +82,13 @@ onMounted(() => {
 .plugin-search-bar {
   display: flex;
   align-items: center;
-  padding: 16px 20px;
+  padding: 12px 16px;
   border-bottom: 1px solid var(--border-color, #e0e0e0);
   background: var(--bg-color, #ffffff);
+  flex-shrink: 0;
+  flex: 1;
+  min-width: 0;
+  border-right: none;
 }
 
 .search-icon {

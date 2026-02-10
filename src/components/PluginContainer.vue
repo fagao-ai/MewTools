@@ -49,18 +49,19 @@ defineEmits<{
 .plugin-container {
   display: flex;
   flex-direction: column;
+  width: 100%;
+  height: 100%;
   background: var(--bg-color, #ffffff);
-  min-height: 400px;
-  max-height: 80vh;
 }
 
 .plugin-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 12px 16px;
+  padding: 10px 16px;
   border-bottom: 1px solid var(--border-color, #e0e0e0);
   background: var(--header-bg, #f9f9f9);
+  flex-shrink: 0;
 }
 
 .plugin-title {
@@ -92,6 +93,7 @@ defineEmits<{
 
 .plugin-content {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
 }
