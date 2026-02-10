@@ -1,0 +1,23 @@
+{
+  "id": "json-formatter",
+  "name": "JSON Formatter",
+  "version": "1.0.0",
+  "author": "MewTools",
+  "description": "Format, validate and minify JSON",
+  "type": "frontend",
+  "entry": {
+    "frontend": "index.ts"
+  },
+  "activation": {
+    "keywords": ["json", "format", "validate", "minify"],
+    "autoload": true
+  },
+  "permissions": {
+    "clipboard": true
+  },
+  "ui": {
+    "width": 600,
+    "height": 500,
+    "resizable": true
+  }
+}

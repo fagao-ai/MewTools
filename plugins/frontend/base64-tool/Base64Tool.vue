@@ -1,0 +1,294 @@
+<template>
+  <div class="base64-tool">
+    <div class="tabs">
+      <button
+        :class="['tab', { active: mode === 'encode' }]"
+        @click="mode = 'encode'"
+      >
+        Encode
+      </button>
+      <button
+        :class="['tab', { active: mode === 'decode' }]"
+        @click="mode = 'decode'"
+      >
+        Decode
+      </button>
+    </div>
+
+    <div class="content">
+      <div class="input-section">
+        <div class="section-header">
+          <span>{{ mode === 'encode' ? 'Plain Text' : 'Base64 String' }}</span>
+          <button @click="pasteFromClipboard" class="btn-small">Paste</button>
+        </div>
+        <textarea
+          v-model="input"
+          :placeholder="mode === 'encode' ? 'Enter text to encode...' : 'Enter Base64 to decode...'"
+          class="textarea"
+          spellcheck="false"
+          @input="process"
+        ></textarea>
+      </div>
+
+      <div class="output-section">
+        <div class="section-header">
+          <span>{{ mode === 'encode' ? 'Base64 Output' : 'Decoded Text' }}</span>
+          <button v-if="output" @click="copyOutput" class="btn-small">Copy</button>
+        </div>
+        <textarea
+          v-model="output"
+          readonly
+          :placeholder="mode === 'encode' ? 'Encoded Base64 will appear here...' : 'Decoded text will appear here...'"
+          class="textarea output"
+          spellcheck="false"
+        ></textarea>
+        <div v-if="error" class="error">{{ error }}</div>
+      </div>
+    </div>
+
+    <div v-if="copied" class="toast">Copied to clipboard!</div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { ref, watch } from 'vue';
+
+interface Props {
+  pluginId: string;
+  query?: string;
+}
+
+const props = defineProps<Props>();
+
+const mode = ref<'encode' | 'decode'>('encode');
+const input = ref('');
+const output = ref('');
+const error = ref('');
+const copied = ref(false);
+
+watch(mode, () => {
+  input.value = '';
+  output.value = '';
+  error.value = '';
+});
+
+function process() {
+  error.value = '';
+
+  if (!input.value) {
+    output.value = '';
+    return;
+  }
+
+  try {
+    if (mode.value === 'encode') {
+      output.value = btoa(unescape(encodeURIComponent(input.value)));
+    } else {
+      output.value = decodeURIComponent(escape(atob(input.value)));
+    }
+  } catch (err: any) {
+    error.value = mode.value === 'encode'
+      ? 'Failed to encode text'
+      : 'Invalid Base64 string';
+    output.value = '';
+  }
+}
+
+async function copyOutput() {
+  if (!output.value) return;
+
+  try {
+    await navigator.clipboard.writeText(output.value);
+    copied.value = true;
+    setTimeout(() => {
+      copied.value = false;
+    }, 2000);
+  } catch (err) {
+    console.error('Failed to copy:', err);
+  }
+}
+
+async function pasteFromClipboard() {
+  try {
+    const text = await navigator.clipboard.readText();
+    input.value = text;
+    process();
+  } catch (err) {
+    console.error('Failed to paste:', err);
+  }
+}
+</script>
+
+<style scoped>
+.base64-tool {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.tabs {
+  display: flex;
+  border-bottom: 1px solid #e0e0e0;
+}
+
+.tab {
+  flex: 1;
+  padding: 12px 20px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 500;
+  color: #666;
+  transition: all 0.2s;
+  border-bottom: 2px solid transparent;
+}
+
+.tab:hover {
+  color: #333;
+  background: #f5f5f5;
+}
+
+.tab.active {
+  color: #3b82f6;
+  border-bottom-color: #3b82f6;
+}
+
+.content {
+  flex: 1;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+}
+
+.input-section,
+.output-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+  min-height: 0;
+}
+
+.section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: #666;
+  text-transform: uppercase;
+}
+
+.btn-small {
+  padding: 4px 12px;
+  border: 1px solid #e0e0e0;
+  border-radius: 4px;
+  background: white;
+  cursor: pointer;
+  font-size: 12px;
+  transition: all 0.2s;
+}
+
+.btn-small:hover {
+  background: #f5f5f5;
+}
+
+.textarea {
+  flex: 1;
+  padding: 12px;
+  border: 1px solid #e0e0e0;
+  border-radius: 6px;
+  font-family: 'Courier New', monospace;
+  font-size: 13px;
+  line-height: 1.6;
+  resize: none;
+  min-height: 0;
+}
+
+.textarea:focus {
+  outline: none;
+  border-color: #3b82f6;
+}
+
+.textarea.output {
+  background: #f9f9f9;
+}
+
+.error {
+  color: #c33;
+  font-size: 12px;
+  padding: 8px 12px;
+  background: #fee;
+  border-radius: 4px;
+}
+
+.toast {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #333;
+  color: white;
+  padding: 12px 24px;
+  border-radius: 8px;
+  font-size: 14px;
+  animation: slideUp 0.3s ease-out;
+}
+
+@keyframes slideUp {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  .tabs {
+    border-bottom-color: #3a3a3a;
+  }
+
+  .tab {
+    color: #999;
+  }
+
+  .tab:hover {
+    color: #fff;
+    background: #3a3a3a;
+  }
+
+  .tab.active {
+    color: #60a5fa;
+  }
+
+  .section-header {
+    color: #999;
+  }
+
+  .btn-small {
+    background: #2a2a2a;
+    border-color: #3a3a3a;
+    color: white;
+  }
+
+  .btn-small:hover {
+    background: #333;
+  }
+
+  .textarea {
+    background: #2a2a2a;
+    border-color: #3a3a3a;
+    color: white;
+  }
+
+  .textarea.output {
+    background: #1a1a1a;
+  }
+}
+</style>

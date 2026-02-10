@@ -1,0 +1,124 @@
+<template>
+  <div class="plugin-container">
+    <div class="plugin-header">
+      <div class="plugin-title">{{ pluginId }}</div>
+      <button class="close-button" @click="$emit('close')" title="Close (Esc)">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+          <path
+            d="M12 4L4 12M4 4l8 8"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+      </button>
+    </div>
+
+    <div class="plugin-content">
+      <component
+        :is="component"
+        v-if="component"
+        :plugin-id="pluginId"
+        :query="query"
+      />
+      <div v-else class="no-component">
+        <p>No UI component available for this plugin</p>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+interface Props {
+  pluginId: string;
+  component: any;
+  query?: string;
+}
+
+withDefaults(defineProps<Props>(), {
+  query: '',
+});
+
+defineEmits<{
+  close: [];
+}>();
+</script>
+
+<style scoped>
+.plugin-container {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-color, #ffffff);
+  min-height: 400px;
+  max-height: 80vh;
+}
+
+.plugin-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border-color, #e0e0e0);
+  background: var(--header-bg, #f9f9f9);
+}
+
+.plugin-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary, #333);
+  text-transform: capitalize;
+}
+
+.close-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary, #666);
+  cursor: pointer;
+  border-radius: 6px;
+  transition: all 0.2s;
+}
+
+.close-button:hover {
+  background: var(--hover-bg, #e8e8e8);
+  color: var(--text-primary, #333);
+}
+
+.plugin-content {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.no-component {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 60px 20px;
+  text-align: center;
+  color: var(--text-secondary, #666);
+}
+
+.no-component p {
+  margin: 0;
+  font-size: 14px;
+}
+
+/* Dark mode */
+@media (prefers-color-scheme: dark) {
+  .plugin-container {
+    --bg-color: #2a2a2a;
+    --border-color: #3a3a3a;
+    --header-bg: #1e1e1e;
+    --text-primary: #ffffff;
+    --text-secondary: #999;
+    --hover-bg: #3a3a3a;
+  }
+}
+</style>

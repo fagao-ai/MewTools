@@ -1,0 +1,23 @@
+{
+  "id": "hashids-tool",
+  "name": "Hashids Tool",
+  "version": "1.0.0",
+  "author": "MewTools",
+  "description": "Encode/decode numeric IDs to/from short hashed strings",
+  "type": "frontend",
+  "entry": {
+    "frontend": "index.ts"
+  },
+  "activation": {
+    "keywords": ["hashids", "hashid", "encode", "decode", "id"],
+    "autoload": true
+  },
+  "permissions": {
+    "clipboard": true
+  },
+  "ui": {
+    "width": 600,
+    "height": 550,
+    "resizable": true
+  }
+}

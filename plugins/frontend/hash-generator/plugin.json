@@ -1,0 +1,23 @@
+{
+  "id": "hash-generator",
+  "name": "Hash Generator",
+  "version": "1.0.0",
+  "author": "MewTools",
+  "description": "Generate MD5, SHA-1, SHA-256 hashes",
+  "type": "frontend",
+  "entry": {
+    "frontend": "index.ts"
+  },
+  "activation": {
+    "keywords": ["hash", "md5", "sha", "sha256", "哈希"],
+    "autoload": true
+  },
+  "permissions": {
+    "clipboard": true
+  },
+  "ui": {
+    "width": 550,
+    "height": 450,
+    "resizable": true
+  }
+}

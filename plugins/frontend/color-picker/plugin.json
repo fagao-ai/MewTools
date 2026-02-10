@@ -1,0 +1,21 @@
+{
+  "id": "color-picker",
+  "name": "Color Picker",
+  "version": "1.0.0",
+  "author": "MewTools",
+  "description": "Color picker and converter (HEX, RGB, HSL)",
+  "type": "frontend",
+  "entry": {
+    "frontend": "index.ts"
+  },
+  "activation": {
+    "keywords": ["color", "picker", "hex", "rgb", "颜色"],
+    "autoload": true,
+    "triggers": ["#"]
+  },
+  "ui": {
+    "width": 450,
+    "height": 400,
+    "resizable": false
+  }
+}
