@@ -77,14 +77,22 @@
               <input
                 v-model="savePath"
                 type="text"
-                placeholder="Select destination folder"
+                placeholder="Enter folder path or click Browse"
                 class="input"
-                readonly
+                @keyup.enter="downloadFile"
               />
-              <button @click="selectSavePath" class="btn btn-secondary">
-                Browse
+              <button @click="selectSavePath" class="btn btn-secondary" :disabled="dialogOpening">
+                {{ dialogOpening ? '...' : 'Browse' }}
               </button>
             </div>
+            <div class="quick-paths">
+              <button @click="setQuickPath('downloads')" class="btn-quick-path">Downloads</button>
+              <button @click="setQuickPath('documents')" class="btn-quick-path">Documents</button>
+              <button @click="setQuickPath('desktop')" class="btn-quick-path">Desktop</button>
+            </div>
+            <p class="input-hint">
+              Use quick paths above, type path directly, or click Browse
+            </p>
           </div>
           <button
             @click="downloadFile"
@@ -122,7 +130,9 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue';
 import { open } from '@tauri-apps/plugin-dialog';
-import type { PluginContext } from '../../../src/types/plugin';
+import { getCurrentWindow } from '@tauri-apps/api/window';
+import { homeDir, downloadDir, documentDir, desktopDir } from '@tauri-apps/api/path';
+import type { PluginContext } from '@mewtools/plugin-sdk';
 
 const props = defineProps<{
   context: PluginContext;
@@ -145,6 +155,7 @@ const config = ref<OssConfig>({
 const objectKey = ref('');
 const savePath = ref('');
 const downloading = ref(false);
+const dialogOpening = ref(false);
 const progress = ref(0);
 const progressText = ref('');
 const result = ref<{
@@ -170,10 +181,41 @@ onMounted(async () => {
   await loadConfig();
 });
 
+const setQuickPath = async (pathType: 'downloads' | 'documents' | 'desktop') => {
+  try {
+    let path = '';
+    switch (pathType) {
+      case 'downloads':
+        path = await downloadDir();
+        break;
+      case 'documents':
+        path = await documentDir();
+        break;
+      case 'desktop':
+        path = await desktopDir();
+        break;
+    }
+
+    if (path) {
+      savePath.value = path;
+      result.value = {
+        success: true,
+        message: `Path set to: ${path}`,
+      };
+    }
+  } catch (error: any) {
+    console.error('[OSS] Failed to get quick path:', error);
+    result.value = {
+      success: false,
+      message: `Failed to get path: ${error.message}`,
+    };
+  }
+};
+
 const saveConfig = async () => {
   try {
-    // 使用系统提供的 settings API 存储配置
-    await props.context.settings.set('oss_config', config.value);
+    // ✅ 使用新的 Tauri Store API
+    await props.context.storage.set('oss_config', config.value);
 
     result.value = {
       success: true,
@@ -189,8 +231,8 @@ const saveConfig = async () => {
 
 const loadConfig = async () => {
   try {
-    // 使用系统提供的 settings API 加载配置
-    const savedConfig = await props.context.settings.get<OssConfig>('oss_config');
+    // ✅ 使用新的 Tauri Store API
+    const savedConfig = await props.context.storage.get<OssConfig>('oss_config');
 
     if (savedConfig) {
       config.value = savedConfig;
@@ -213,18 +255,73 @@ const loadConfig = async () => {
 };
 
 const selectSavePath = async () => {
-  try {
-    const selected = await open({
-      directory: true,
-      multiple: false,
-      title: 'Select destination folder',
-    });
+  if (dialogOpening.value) return;
 
-    if (selected) {
-      savePath.value = selected as string;
+  dialogOpening.value = true;
+
+  try {
+    console.log('[OSS] Opening folder selection dialog...');
+
+    // 获取当前窗口
+    const window = getCurrentWindow();
+
+    // 保存当前窗口状态
+    const wasAlwaysOnTop = await window.isAlwaysOnTop();
+    console.log('[OSS] Current alwaysOnTop:', wasAlwaysOnTop);
+
+    // 临时调整窗口状态以便 dialog 正常显示
+    if (wasAlwaysOnTop) {
+      console.log('[OSS] Disabling alwaysOnTop for dialog');
+      await window.setAlwaysOnTop(false);
     }
-  } catch (error) {
-    console.error('Failed to select path:', error);
+
+    // 额外：暂时失去焦点，让系统 dialog 能够获得焦点
+    console.log('[OSS] Hiding window temporarily');
+    await window.hide();
+
+    // 给一点时间让窗口隐藏生效
+    await new Promise(resolve => setTimeout(resolve, 100));
+
+    try {
+      console.log('[OSS] Opening dialog now...');
+      const selected = await open({
+        directory: true,
+        multiple: false,
+        title: 'Select destination folder',
+      });
+
+      console.log('[OSS] Dialog closed, result:', selected);
+
+      if (selected) {
+        savePath.value = selected as string;
+        console.log('[OSS] Save path set to:', savePath.value);
+        result.value = {
+          success: true,
+          message: 'Folder selected successfully',
+        };
+      } else {
+        console.log('[OSS] No folder selected');
+      }
+    } finally {
+      // 恢复窗口显示
+      console.log('[OSS] Showing window again');
+      await window.show();
+      await window.setFocus();
+
+      // 恢复 alwaysOnTop 设置
+      if (wasAlwaysOnTop) {
+        console.log('[OSS] Restoring alwaysOnTop');
+        await window.setAlwaysOnTop(true);
+      }
+    }
+  } catch (error: any) {
+    console.error('[OSS] Failed to select path:', error);
+    result.value = {
+      success: false,
+      message: `Failed to open folder dialog: ${error.message || error}. Please enter the path manually.`,
+    };
+  } finally {
+    dialogOpening.value = false;
   }
 };
 
@@ -489,5 +586,38 @@ const formatFileSize = (bytes: number): string => {
 
 .file-info strong {
   color: #333;
+}
+
+.input-hint {
+  margin: 4px 0 0 0;
+  font-size: 12px;
+  color: #888;
+}
+
+.quick-paths {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.btn-quick-path {
+  padding: 6px 12px;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  background: white;
+  font-size: 12px;
+  color: #555;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.btn-quick-path:hover {
+  background: #f0f0f0;
+  border-color: #3b82f6;
+  color: #3b82f6;
+}
+
+.btn-quick-path:active {
+  background: #e0e0e0;
 }
 </style>

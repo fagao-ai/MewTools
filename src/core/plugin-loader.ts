@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
-import type { PluginManifest, PluginAPI, PluginContext } from '../types/plugin';
+import type { PluginManifest, PluginAPI } from '../types/plugin';
 import type { PluginDiscoveryResult, PluginPathResponse } from '../types/ipc';
 import { pluginRegistry } from './plugin-registry';
 import { createPluginContext } from './plugin-context';
@@ -174,8 +174,13 @@ export class PluginLoader {
         throw new Error('Invalid plugin export');
       }
 
-      // Ensure manifest is set
-      api.manifest = manifest;
+      // Ensure manifest is set by creating a new object if needed
+      if (!api.manifest || api.manifest !== manifest) {
+        api = {
+          ...api,
+          manifest,
+        };
+      }
 
       return api;
     } catch (error) {

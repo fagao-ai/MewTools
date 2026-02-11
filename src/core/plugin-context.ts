@@ -5,11 +5,11 @@ import type {
   UIController,
   ClipboardManager,
   PluginRegistry as IPluginRegistry,
-  PluginUtils,
 } from '../types/plugin';
 import { invoke } from '@tauri-apps/api/core';
 import { pluginRegistry } from './plugin-registry';
 import { pluginUtils } from '../utils/plugin-utils';
+import { createPluginStorage } from './plugin-storage';
 
 /**
  * Create a plugin context
@@ -19,6 +19,7 @@ export function createPluginContext(pluginId: string, query?: string): PluginCon
     query: query || '',
     state: createStateManager(pluginId),
     settings: createSettingsManager(pluginId),
+    storage: createPluginStorage(pluginId),
     ui: createUIController(),
     clipboard: createClipboardManager(),
     plugins: createPluginRegistryProxy(),
@@ -29,7 +30,7 @@ export function createPluginContext(pluginId: string, query?: string): PluginCon
 /**
  * Create a state manager for a plugin
  */
-function createStateManager(pluginId: string): StateManager {
+function createStateManager(_pluginId: string): StateManager {
   const storage = new Map<string, any>();
 
   return {

@@ -18,9 +18,12 @@ export default defineConfig({
         'vue',
         '@tauri-apps/api/core',
         '@tauri-apps/api',
+        '@tauri-apps/api/window',
+        '@tauri-apps/api/path',
         '@tauri-apps/plugin-clipboard-manager',
         '@tauri-apps/plugin-dialog',
         '@tauri-apps/plugin-opener',
+        '@mewtools/plugin-sdk',
       ],
       output: {
         // Global variable names for externalized modules
