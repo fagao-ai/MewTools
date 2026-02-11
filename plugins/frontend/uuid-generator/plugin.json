@@ -6,10 +6,16 @@
   "description": "Generate UUID v4 identifiers",
   "type": "frontend",
   "entry": {
-    "frontend": "index.ts"
+    "frontend": "index.ts",
+    "frontendBundle": "dist/index.js"
   },
   "activation": {
-    "keywords": ["uuid", "guid", "id", "generate"],
+    "keywords": [
+      "uuid",
+      "guid",
+      "id",
+      "generate"
+    ],
     "autoload": true
   },
   "permissions": {

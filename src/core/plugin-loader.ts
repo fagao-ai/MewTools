@@ -126,20 +126,33 @@ export class PluginLoader {
 
         module = await import(/* @vite-ignore */ pluginPath);
       } else {
-        // In production mode, read from backend
-        const code = await invoke<string>('plugin_read_file', {
-          request: {
-            plugin_id: manifest.id,
-            path: manifest.entry.frontend,
-          },
-        });
+        // In production mode, load compiled bundle via file:// URL
+        const bundlePath = manifest.entry.frontendBundle || manifest.entry.frontend;
 
-        // Create a Blob URL for the code
-        const blob = new Blob([code], { type: 'application/javascript' });
-        const blobUrl = URL.createObjectURL(blob);
+        console.log(`[PluginLoader] Loading plugin bundle: ${bundlePath}`);
 
-        module = await import(/* @vite-ignore */ blobUrl);
-        URL.revokeObjectURL(blobUrl);
+        const pathResponse = await invoke<{ resolved_path?: string; error?: string }>(
+          'plugin_resolve_path',
+          {
+            request: {
+              plugin_id: manifest.id,
+              path: bundlePath,
+            },
+          }
+        );
+
+        if (pathResponse.error || !pathResponse.resolved_path) {
+          throw new Error(pathResponse.error || 'Failed to resolve bundle path');
+        }
+
+        const fileUrl = `file://${pathResponse.resolved_path}`;
+        console.log(`[PluginLoader] Loading bundle from: ${fileUrl}`);
+
+        module = await import(/* @vite-ignore */ fileUrl);
+
+        // Load CSS if exists
+        const cssPath = bundlePath.replace(/\.js$/, '.css');
+        await this.loadPluginCSS(manifest.id, cssPath);
       }
 
       // Get the default export or named exports
@@ -172,6 +185,47 @@ export class PluginLoader {
   }
 
   /**
+   * Load plugin CSS file
+   */
+  private async loadPluginCSS(pluginId: string, cssPath: string): Promise<void> {
+    try {
+      const pathResponse = await invoke<{ resolved_path?: string; error?: string }>(
+        'plugin_resolve_path',
+        {
+          request: {
+            plugin_id: pluginId,
+            path: cssPath,
+          },
+        }
+      );
+
+      if (pathResponse.error || !pathResponse.resolved_path) {
+        // CSS is optional, just log and continue
+        console.log(`[PluginLoader] No CSS file found for plugin ${pluginId}`);
+        return;
+      }
+
+      // Check if CSS link already exists
+      const existingLink = document.querySelector(`link[data-plugin-id="${pluginId}"]`);
+      if (existingLink) {
+        return;
+      }
+
+      // Create link element
+      const link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = `file://${pathResponse.resolved_path}`;
+      link.setAttribute('data-plugin-id', pluginId);
+      document.head.appendChild(link);
+
+      console.log(`[PluginLoader] Loaded CSS for plugin ${pluginId}`);
+    } catch (error) {
+      // CSS is optional, so just log errors
+      console.log(`[PluginLoader] Could not load CSS for plugin ${pluginId}:`, error);
+    }
+  }
+
+  /**
    * Create a proxy plugin for backend-only plugins
    */
   private createBackendProxyPlugin(manifest: PluginManifest): PluginAPI {
@@ -196,6 +250,13 @@ export class PluginLoader {
   async unloadPlugin(pluginId: string): Promise<boolean> {
     try {
       await pluginRegistry.unregister(pluginId);
+
+      // Remove CSS link if exists
+      const cssLink = document.querySelector(`link[data-plugin-id="${pluginId}"]`);
+      if (cssLink) {
+        cssLink.remove();
+        console.log(`[PluginLoader] Removed CSS for plugin: ${pluginId}`);
+      }
 
       // Notify backend
       await invoke('plugin_unload', { pluginId });

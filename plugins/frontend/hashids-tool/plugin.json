@@ -6,10 +6,17 @@
   "description": "Encode/decode numeric IDs to/from short hashed strings",
   "type": "frontend",
   "entry": {
-    "frontend": "index.ts"
+    "frontend": "index.ts",
+    "frontendBundle": "dist/index.js"
   },
   "activation": {
-    "keywords": ["hashids", "hashid", "encode", "decode", "id"],
+    "keywords": [
+      "hashids",
+      "hashid",
+      "encode",
+      "decode",
+      "id"
+    ],
     "autoload": true
   },
   "permissions": {

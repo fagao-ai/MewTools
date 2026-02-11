@@ -6,10 +6,18 @@
   "description": "Text transformation tools (case, trim, count, etc.)",
   "type": "frontend",
   "entry": {
-    "frontend": "index.ts"
+    "frontend": "index.ts",
+    "frontendBundle": "dist/index.js"
   },
   "activation": {
-    "keywords": ["text", "string", "case", "uppercase", "lowercase", "文本"],
+    "keywords": [
+      "text",
+      "string",
+      "case",
+      "uppercase",
+      "lowercase",
+      "文本"
+    ],
     "autoload": true
   },
   "permissions": {

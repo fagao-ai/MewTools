@@ -1,7 +1,8 @@
 use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
 use tauri::State;
 
-use crate::plugin_system::{PluginLoader, PluginManifest};
+use crate::plugin_system::{PluginLoader, PluginManifest, PluginType, SidecarManager};
 
 #[derive(Debug, Serialize)]
 pub struct PluginDiscoveryResult {
@@ -64,7 +65,7 @@ pub struct PluginPathResponse {
 #[derive(Debug, Deserialize)]
 pub struct PermissionCheckRequest {
     pub plugin_id: String,
-    pub permissions: crate::plugin_system::manifest::PermissionsConfig,
+    pub permissions: mewtools_core::manifest::PermissionsConfig,
 }
 
 #[derive(Debug, Serialize)]
@@ -108,13 +109,13 @@ pub async fn plugin_get_manifest(
     }
 }
 
-/// Load a plugin
+/// Load a plugin (deprecated - plugins are loaded on-demand via sidecar)
 #[tauri::command]
 pub async fn plugin_load(
     plugin_id: String,
     loader: State<'_, PluginLoader>,
 ) -> Result<PluginOperationResponse, String> {
-    // For frontend plugins, we just verify the manifest exists
+    // Verify plugin exists
     match loader.get_manifest(&plugin_id) {
         Some(_) => Ok(PluginOperationResponse {
             success: true,
@@ -127,14 +128,13 @@ pub async fn plugin_load(
     }
 }
 
-/// Unload a plugin
+/// Unload a plugin (deprecated - sidecar processes are managed automatically)
 #[tauri::command]
 pub async fn plugin_unload(
-    plugin_id: String,
+    _plugin_id: String,
     _loader: State<'_, PluginLoader>,
 ) -> Result<PluginOperationResponse, String> {
-    // For now, just return success as we're primarily dealing with frontend plugins
-    let _ = plugin_id;
+    // Sidecar processes are managed automatically
     Ok(PluginOperationResponse {
         success: true,
         error: None,
@@ -146,26 +146,67 @@ pub async fn plugin_unload(
 pub async fn plugin_execute(
     request: PluginCommandRequest,
     loader: State<'_, PluginLoader>,
+    sidecar: State<'_, SidecarManager>,
 ) -> Result<PluginCommandResponse, String> {
-    // Create context for the plugin
-    let _context = match loader.create_context(&request.plugin_id, None) {
-        Ok(ctx) => ctx,
-        Err(e) => {
+    // Get the plugin manifest
+    let manifest = match loader.get_manifest(&request.plugin_id) {
+        Some(m) => m,
+        None => {
             return Ok(PluginCommandResponse {
                 success: false,
                 data: None,
-                error: Some(format!("Failed to create context: {}", e)),
+                error: Some(format!("Plugin '{}' not found", request.plugin_id)),
             });
         }
     };
 
-    // For now, return a placeholder response
-    // In a full implementation, this would route to the actual plugin
-    Ok(PluginCommandResponse {
-        success: false,
-        data: None,
-        error: Some("Backend plugin execution not yet implemented".to_string()),
-    })
+    // Create context for the plugin manually
+    let plugin_dir = loader.get_plugin_dir(&request.plugin_id).ok_or_else(|| {
+        format!("Plugin directory not found for '{}'", request.plugin_id)
+    })?;
+
+    let app_data_dir = std::env::var("TAURI_APP_DATA_DIR")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|_| std::path::PathBuf::from("."));
+
+    let context = crate::plugins::PluginContext {
+        plugin_id: request.plugin_id.clone(),
+        app_data_dir,
+        plugin_dir,
+        query: None,
+    };
+
+    // Execute based on plugin type
+    match manifest.plugin_type {
+        PluginType::Backend | PluginType::Hybrid => {
+            // Execute via sidecar process
+            match sidecar.execute(
+                &request.plugin_id,
+                &request.command,
+                request.args,
+                context,
+            ).await {
+                Ok(data) => Ok(PluginCommandResponse {
+                    success: true,
+                    data: Some(data),
+                    error: None,
+                }),
+                Err(e) => Ok(PluginCommandResponse {
+                    success: false,
+                    data: None,
+                    error: Some(format!("Plugin execution failed: {}", e)),
+                }),
+            }
+        }
+        PluginType::Frontend => {
+            // Frontend plugins cannot execute backend commands
+            Ok(PluginCommandResponse {
+                success: false,
+                data: None,
+                error: Some("Frontend plugins cannot execute backend commands".to_string()),
+            })
+        }
+    }
 }
 
 /// Check if requested permissions are allowed

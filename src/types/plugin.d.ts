@@ -19,8 +19,9 @@ export interface PluginManifest {
 
   // Entry points
   entry?: {
-    frontend?: string;  // Path to frontend entry file (relative to plugin directory)
-    backend?: string;   // Backend library name for native plugins
+    frontend?: string;        // Path to frontend entry file (relative to plugin directory) - used in dev mode
+    frontendBundle?: string;  // Path to compiled frontend bundle - used in production mode
+    backend?: string;         // Backend library name for native plugins
   };
 
   // Activation

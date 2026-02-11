@@ -7,6 +7,7 @@ import type {
   PluginRegistry as IPluginRegistry,
   PluginUtils,
 } from '../types/plugin';
+import { invoke } from '@tauri-apps/api/core';
 import { pluginRegistry } from './plugin-registry';
 import { pluginUtils } from '../utils/plugin-utils';
 
@@ -210,16 +211,51 @@ function createPluginRegistryProxy(): IPluginRegistry {
     },
 
     async invoke(pluginId: string, command: string, args?: any): Promise<any> {
+      console.log(`[PluginRegistry] Invoking command '${command}' on plugin '${pluginId}'`);
+
+      // Try to get the plugin from the local registry first
       const plugin = pluginRegistry.get(pluginId);
-      if (!plugin) {
-        throw new Error(`Plugin '${pluginId}' not found`);
+
+      // If plugin is loaded locally and has an execute method, use it
+      if (plugin?.api?.execute) {
+        console.log(`[PluginRegistry] Executing locally on frontend plugin '${pluginId}'`);
+        try {
+          return await plugin.api.execute(command, args);
+        } catch (error) {
+          console.error(`[PluginRegistry] Local execution failed:`, error);
+          throw error;
+        }
       }
 
-      if (!plugin.api.execute) {
-        throw new Error(`Plugin '${pluginId}' does not support command execution`);
-      }
+      // Otherwise, try to execute via backend (for backend/hybrid plugins or if frontend execution failed)
+      console.log(`[PluginRegistry] Executing via backend IPC for plugin '${pluginId}'`);
 
-      return plugin.api.execute(command, args);
+      try {
+        const response = await invoke<{
+          success: boolean;
+          data?: any;
+          error?: string;
+        }>('plugin_execute', {
+          request: {
+            plugin_id: pluginId,
+            command,
+            args,
+          },
+        });
+
+        if (!response.success) {
+          throw new Error(response.error || 'Plugin execution failed');
+        }
+
+        return response.data;
+      } catch (error) {
+        console.error(`[PluginRegistry] Backend execution failed:`, error);
+        throw new Error(
+          `Failed to execute command '${command}' on plugin '${pluginId}': ${
+            error instanceof Error ? error.message : String(error)
+          }`
+        );
+      }
     },
   };
 }

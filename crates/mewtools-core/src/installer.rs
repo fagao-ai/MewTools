@@ -6,8 +6,8 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use zip::ZipArchive;
 
-use crate::plugins::PluginError;
-use crate::plugin_system::manifest::{load_manifest, PermissionsConfig, PluginManifest, PluginType};
+use crate::error::PluginError;
+use crate::manifest::{load_manifest, PermissionsConfig, PluginManifest, PluginType};
 
 /// Plugin installer for managing plugin installation/uninstallation
 pub struct PluginInstaller {
@@ -84,7 +84,7 @@ impl PluginInstaller {
     pub fn install_plugin(&mut self, package_path: &Path) -> Result<InstallResult, PluginError> {
         // Validate package exists
         if !package_path.exists() {
-            return Err(PluginError::NotFound(format!(
+            return Err(PluginError::PluginNotFound(format!(
                 "Package not found: {}",
                 package_path.display()
             )));
@@ -151,7 +151,7 @@ impl PluginInstaller {
             .installed
             .iter()
             .find(|p| p.id == plugin_id)
-            .ok_or_else(|| PluginError::NotFound(format!("Plugin not found: {}", plugin_id)))?;
+            .ok_or_else(|| PluginError::PluginNotFound(format!("Plugin not found: {}", plugin_id)))?;
 
         // Only allow uninstalling user plugins
         if plugin_info.source != PluginSource::User {
@@ -178,7 +178,7 @@ impl PluginInstaller {
     pub fn enable_plugin(&mut self, plugin_id: &str) -> Result<(), PluginError> {
         // Check if plugin exists
         if !self.metadata.installed.iter().any(|p| p.id == plugin_id) {
-            return Err(PluginError::NotFound(format!(
+            return Err(PluginError::PluginNotFound(format!(
                 "Plugin not found: {}",
                 plugin_id
             )));
@@ -204,7 +204,7 @@ impl PluginInstaller {
     pub fn disable_plugin(&mut self, plugin_id: &str) -> Result<(), PluginError> {
         // Check if plugin exists
         if !self.metadata.installed.iter().any(|p| p.id == plugin_id) {
-            return Err(PluginError::NotFound(format!(
+            return Err(PluginError::PluginNotFound(format!(
                 "Plugin not found: {}",
                 plugin_id
             )));
@@ -240,12 +240,12 @@ impl PluginInstaller {
     fn validate_package(&self, package_path: &Path) -> Result<PluginManifest, PluginError> {
         let file = File::open(package_path)?;
         let mut archive = ZipArchive::new(file).map_err(|e| {
-            PluginError::InvalidManifest(format!("Invalid ZIP archive: {}", e))
+            PluginError::InvalidPackage(format!("Invalid ZIP archive: {}", e))
         })?;
 
         // Extract and parse plugin.json
         let mut manifest_file = archive.by_name("plugin.json").map_err(|_| {
-            PluginError::InvalidManifest("plugin.json not found in package".to_string())
+            PluginError::InvalidPackage("plugin.json not found in package".to_string())
         })?;
 
         let mut manifest_content = String::new();

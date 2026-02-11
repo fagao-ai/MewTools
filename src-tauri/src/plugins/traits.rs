@@ -1,5 +1,4 @@
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 use thiserror::Error;
 
 /// Plugin error types
@@ -88,7 +87,7 @@ pub struct NetworkPermissions {
 }
 
 /// Plugin context passed to plugin methods
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PluginContext {
     pub plugin_id: String,
     pub app_data_dir: std::path::PathBuf,
@@ -121,10 +120,3 @@ pub trait MewPlugin: Send + Sync {
     }
 }
 
-/// Plugin registration helper type
-pub type PluginConstructor = fn() -> Box<dyn MewPlugin>;
-
-/// Registry for dynamically loaded plugins
-pub struct PluginLibrary {
-    pub constructor: PluginConstructor,
-}

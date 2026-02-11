@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
 
-use crate::plugins::PluginError;
+use crate::error::PluginError;
 
 /// Complete plugin manifest structure
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -39,6 +39,10 @@ pub struct PluginManifest {
     // Settings schema
     #[serde(skip_serializing_if = "Option::is_none")]
     pub settings: Option<SettingsSchema>,
+
+    // Process configuration (for backend/hybrid plugins)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub process: Option<ProcessConfig>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -49,10 +53,22 @@ pub enum PluginType {
     Hybrid,
 }
 
+impl std::fmt::Display for PluginType {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            PluginType::Frontend => write!(f, "frontend"),
+            PluginType::Backend => write!(f, "backend"),
+            PluginType::Hybrid => write!(f, "hybrid"),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EntryPoints {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub frontend: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub frontend_bundle: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub backend: Option<String>,
 }
@@ -116,17 +132,43 @@ pub struct SettingsSchema {
     pub defaults: Option<HashMap<String, serde_json::Value>>,
 }
 
+/// Process configuration for backend plugins
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProcessConfig {
+    #[serde(default = "default_process_mode")]
+    pub mode: ProcessMode,
+
+    #[serde(default = "default_timeout")]
+    pub timeout: u64, // seconds, only used for ephemeral mode
+}
+
+/// Process mode for backend plugins
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum ProcessMode {
+    Ephemeral, // Auto-kill after idle timeout
+    Daemon,    // Keep alive until app exit
+}
+
+fn default_process_mode() -> ProcessMode {
+    ProcessMode::Ephemeral
+}
+
+fn default_timeout() -> u64 {
+    30
+}
+
 /// Load and parse a plugin manifest from a file
 pub fn load_manifest<P: AsRef<Path>>(path: P) -> Result<PluginManifest, PluginError> {
     let content = fs::read_to_string(path.as_ref()).map_err(|e| {
-        PluginError::InvalidManifest(format!(
+        PluginError::ManifestParse(format!(
             "Failed to read manifest file: {}",
             e
         ))
     })?;
 
     let manifest: PluginManifest = serde_json::from_str(&content).map_err(|e| {
-        PluginError::InvalidManifest(format!("Failed to parse manifest JSON: {}", e))
+        PluginError::ManifestParse(format!("Failed to parse manifest JSON: {}", e))
     })?;
 
     validate_manifest(&manifest)?;
@@ -138,25 +180,25 @@ pub fn load_manifest<P: AsRef<Path>>(path: P) -> Result<PluginManifest, PluginEr
 fn validate_manifest(manifest: &PluginManifest) -> Result<(), PluginError> {
     // Validate required fields
     if manifest.id.is_empty() {
-        return Err(PluginError::InvalidManifest(
+        return Err(PluginError::ValidationError(
             "Plugin ID cannot be empty".to_string(),
         ));
     }
 
     if manifest.name.is_empty() {
-        return Err(PluginError::InvalidManifest(
+        return Err(PluginError::ValidationError(
             "Plugin name cannot be empty".to_string(),
         ));
     }
 
     if manifest.version.is_empty() {
-        return Err(PluginError::InvalidManifest(
+        return Err(PluginError::ValidationError(
             "Plugin version cannot be empty".to_string(),
         ));
     }
 
     if manifest.activation.keywords.is_empty() {
-        return Err(PluginError::InvalidManifest(
+        return Err(PluginError::ValidationError(
             "At least one keyword is required".to_string(),
         ));
     }
@@ -166,12 +208,12 @@ fn validate_manifest(manifest: &PluginManifest) -> Result<(), PluginError> {
         PluginType::Frontend => {
             if let Some(ref entry) = manifest.entry {
                 if entry.frontend.is_none() {
-                    return Err(PluginError::InvalidManifest(
+                    return Err(PluginError::InvalidEntryPoint(
                         "Frontend plugin must have a frontend entry point".to_string(),
                     ));
                 }
             } else {
-                return Err(PluginError::InvalidManifest(
+                return Err(PluginError::InvalidEntryPoint(
                     "Frontend plugin must have entry points defined".to_string(),
                 ));
             }
@@ -179,12 +221,12 @@ fn validate_manifest(manifest: &PluginManifest) -> Result<(), PluginError> {
         PluginType::Backend => {
             if let Some(ref entry) = manifest.entry {
                 if entry.backend.is_none() {
-                    return Err(PluginError::InvalidManifest(
+                    return Err(PluginError::InvalidEntryPoint(
                         "Backend plugin must have a backend entry point".to_string(),
                     ));
                 }
             } else {
-                return Err(PluginError::InvalidManifest(
+                return Err(PluginError::InvalidEntryPoint(
                     "Backend plugin must have entry points defined".to_string(),
                 ));
             }
@@ -192,13 +234,13 @@ fn validate_manifest(manifest: &PluginManifest) -> Result<(), PluginError> {
         PluginType::Hybrid => {
             if let Some(ref entry) = manifest.entry {
                 if entry.frontend.is_none() || entry.backend.is_none() {
-                    return Err(PluginError::InvalidManifest(
+                    return Err(PluginError::InvalidEntryPoint(
                         "Hybrid plugin must have both frontend and backend entry points"
                             .to_string(),
                     ));
                 }
             } else {
-                return Err(PluginError::InvalidManifest(
+                return Err(PluginError::InvalidEntryPoint(
                     "Hybrid plugin must have entry points defined".to_string(),
                 ));
             }
@@ -224,6 +266,7 @@ mod tests {
             plugin_type: PluginType::Frontend,
             entry: Some(EntryPoints {
                 frontend: Some("index.ts".to_string()),
+                frontend_bundle: None,
                 backend: None,
             }),
             activation: ActivationConfig {
@@ -235,6 +278,7 @@ mod tests {
             permissions: None,
             ui: None,
             settings: None,
+            process: None,
         };
 
         assert!(validate_manifest(&manifest).is_err());
@@ -252,6 +296,7 @@ mod tests {
             plugin_type: PluginType::Frontend,
             entry: Some(EntryPoints {
                 frontend: Some("index.ts".to_string()),
+                frontend_bundle: None,
                 backend: None,
             }),
             activation: ActivationConfig {
@@ -263,6 +308,7 @@ mod tests {
             permissions: None,
             ui: None,
             settings: None,
+            process: None,
         };
 
         assert!(validate_manifest(&manifest).is_ok());

@@ -6,10 +6,16 @@
   "description": "Format, validate and minify JSON",
   "type": "frontend",
   "entry": {
-    "frontend": "index.ts"
+    "frontend": "index.ts",
+    "frontendBundle": "dist/index.js"
   },
   "activation": {
-    "keywords": ["json", "format", "validate", "minify"],
+    "keywords": [
+      "json",
+      "format",
+      "validate",
+      "minify"
+    ],
     "autoload": true
   },
   "permissions": {

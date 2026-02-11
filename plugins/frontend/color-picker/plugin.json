@@ -6,12 +6,21 @@
   "description": "Color picker and converter (HEX, RGB, HSL)",
   "type": "frontend",
   "entry": {
-    "frontend": "index.ts"
+    "frontend": "index.ts",
+    "frontendBundle": "dist/index.js"
   },
   "activation": {
-    "keywords": ["color", "picker", "hex", "rgb", "颜色"],
+    "keywords": [
+      "color",
+      "picker",
+      "hex",
+      "rgb",
+      "颜色"
+    ],
     "autoload": true,
-    "triggers": ["#"]
+    "triggers": [
+      "#"
+    ]
   },
   "ui": {
     "width": 450,

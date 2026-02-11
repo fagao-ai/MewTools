@@ -1,8 +1,8 @@
 use glob::Pattern;
 use std::path::{Path, PathBuf};
 
-use crate::plugin_system::manifest::PermissionsConfig;
-use crate::plugins::PluginError;
+use crate::manifest::PermissionsConfig;
+use crate::error::PluginError;
 
 /// Permission validator for checking plugin permissions
 pub struct PermissionValidator {
@@ -162,7 +162,7 @@ impl PermissionValidator {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::plugin_system::manifest::{FilesystemPermissions, NetworkPermissions};
+    use crate::manifest::{FilesystemPermissions, NetworkPermissions};
 
     #[test]
     fn test_can_read_file() {

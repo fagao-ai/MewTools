@@ -308,6 +308,17 @@ onMounted(() => {
   window.addEventListener('plugin-enabled', handlePluginChange);
   window.addEventListener('plugin-disabled', handlePluginChange);
 
+  // Listen for window blur (lose focus) to auto-hide
+  const unlisten = appWindow.onFocusChanged(({ payload: focused }) => {
+    if (!focused && visible.value) {
+      console.log('[QuickLauncher] Window lost focus, hiding...');
+      hide();
+    }
+  });
+
+  // Store unlisten function for cleanup
+  (window as any).__focusUnlisten = unlisten;
+
   // Initialize plugins
   initializePlugins();
 });
@@ -319,6 +330,11 @@ onUnmounted(() => {
   window.removeEventListener('plugin-uninstalled', handlePluginChange);
   window.removeEventListener('plugin-enabled', handlePluginChange);
   window.removeEventListener('plugin-disabled', handlePluginChange);
+
+  // Clean up focus listener
+  if ((window as any).__focusUnlisten) {
+    (window as any).__focusUnlisten.then((fn: () => void) => fn());
+  }
 });
 
 function handlePluginChange() {

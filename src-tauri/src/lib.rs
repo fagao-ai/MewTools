@@ -4,7 +4,8 @@ mod commands;
 
 use std::fs;
 use std::sync::Mutex;
-use plugin_system::{PluginLoader, PluginPackager, PluginInstaller};
+use mewtools_core::{PluginLoader, PluginPackager, PluginInstaller};
+use plugin_system::SidecarManager;
 use commands::*;
 use tauri::Manager;
 use tauri_plugin_global_shortcut::GlobalShortcutExt;
@@ -59,6 +60,19 @@ pub fn run() {
             // Initialize plugin loader
             let loader = PluginLoader::new(plugins_dir.clone(), app_data_dir.clone());
 
+            // Initialize sidecar manager for backend plugins
+            let sidecar_manager = SidecarManager::new(plugins_dir.clone());
+
+            // Spawn cleanup task for idle processes using Tauri's async runtime
+            let sidecar_clone = sidecar_manager.clone();
+            tauri::async_runtime::spawn(async move {
+                let mut interval = tokio::time::interval(tokio::time::Duration::from_secs(10));
+                loop {
+                    interval.tick().await;
+                    sidecar_clone.cleanup_idle_processes().await;
+                }
+            });
+
             // Initialize plugin installer
             let user_plugins_dir = app_data_dir.join("plugins");
             let metadata_path = app_data_dir.join("plugin-metadata.json");
@@ -101,6 +115,7 @@ pub fn run() {
 
             // Store in app state
             app.manage(loader);
+            app.manage(sidecar_manager);
             app.manage(packager);
             app.manage(Mutex::new(installer));
 

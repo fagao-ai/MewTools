@@ -6,7 +6,8 @@
   "description": "Simple calculator for basic arithmetic operations",
   "type": "frontend",
   "entry": {
-    "frontend": "index.ts"
+    "frontend": "index.ts",
+    "frontendBundle": "dist/index.js"
   },
   "activation": {
     "keywords": ["calc", "calculator", "math"],

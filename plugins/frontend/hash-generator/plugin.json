@@ -6,10 +6,17 @@
   "description": "Generate MD5, SHA-1, SHA-256 hashes",
   "type": "frontend",
   "entry": {
-    "frontend": "index.ts"
+    "frontend": "index.ts",
+    "frontendBundle": "dist/index.js"
   },
   "activation": {
-    "keywords": ["hash", "md5", "sha", "sha256", "哈希"],
+    "keywords": [
+      "hash",
+      "md5",
+      "sha",
+      "sha256",
+      "哈希"
+    ],
     "autoload": true
   },
   "permissions": {

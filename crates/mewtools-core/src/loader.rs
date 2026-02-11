@@ -3,9 +3,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use crate::plugin_system::manifest::{load_manifest, PluginManifest, PluginType};
-use crate::plugin_system::permissions::PermissionValidator;
-use crate::plugins::{PluginContext, PluginError};
+use crate::manifest::{load_manifest, PluginManifest, PluginType, PermissionsConfig};
+use crate::permissions::PermissionValidator;
+use crate::error::PluginError;
 
 /// Plugin loader responsible for discovering and loading plugins
 pub struct PluginLoader {
@@ -62,13 +62,11 @@ impl PluginLoader {
         manifests: &mut HashMap<String, PluginManifest>,
     ) -> Result<(), PluginError> {
         let entries = fs::read_dir(dir).map_err(|e| {
-            PluginError::IoError(format!("Failed to read plugins directory: {}", e))
+            PluginError::Io(e)
         })?;
 
         for entry in entries {
-            let entry = entry.map_err(|e| {
-                PluginError::IoError(format!("Failed to read directory entry: {}", e))
-            })?;
+            let entry = entry.map_err(|e| PluginError::Io(e))?;
 
             let path = entry.path();
             if path.is_dir() {
@@ -107,15 +105,29 @@ impl PluginLoader {
         manifests.get(plugin_id).cloned()
     }
 
+    /// Get the directory path for a plugin
+    pub fn get_plugin_dir(&self, plugin_id: &str) -> Option<PathBuf> {
+        let manifests = self.manifests.lock().unwrap();
+        let manifest = manifests.get(plugin_id)?;
+
+        let plugin_type_dir = match manifest.plugin_type {
+            PluginType::Frontend => "frontend",
+            PluginType::Backend => "backend",
+            PluginType::Hybrid => "hybrid",
+        };
+
+        Some(self.plugins_dir.join(plugin_type_dir).join(plugin_id))
+    }
+
     /// Check if a plugin has the required permissions
     pub fn check_permissions(
         &self,
         plugin_id: &str,
-        requested_permissions: &crate::plugin_system::manifest::PermissionsConfig,
+        requested_permissions: &PermissionsConfig,
     ) -> Result<bool, PluginError> {
         let manifests = self.manifests.lock().unwrap();
         let Some(manifest) = manifests.get(plugin_id) else {
-            return Err(PluginError::NotFound(plugin_id.to_string()));
+            return Err(PluginError::PluginNotFound(plugin_id.to_string()));
         };
 
         let Some(ref granted_permissions) = manifest.permissions else {
@@ -177,7 +189,7 @@ impl PluginLoader {
     pub fn resolve_path(&self, plugin_id: &str, relative_path: &str) -> Result<PathBuf, PluginError> {
         let manifests = self.manifests.lock().unwrap();
         let Some(manifest) = manifests.get(plugin_id) else {
-            return Err(PluginError::NotFound(plugin_id.to_string()));
+            return Err(PluginError::PluginNotFound(plugin_id.to_string()));
         };
 
         // Determine plugin directory based on type
@@ -192,11 +204,11 @@ impl PluginLoader {
         // Normalize and validate the path
         let requested_path = plugin_dir.join(relative_path);
         let canonical_plugin_dir = plugin_dir.canonicalize().map_err(|e| {
-            PluginError::IoError(format!("Failed to canonicalize plugin directory: {}", e))
+            PluginError::Io(e)
         })?;
 
-        let canonical_requested = requested_path.canonicalize().map_err(|e| {
-            PluginError::PermissionDenied(format!("Invalid path: {}", e))
+        let canonical_requested = requested_path.canonicalize().map_err(|_e| {
+            PluginError::PermissionDenied("Invalid path".to_string())
         })?;
 
         // Ensure the requested path is within the plugin directory
@@ -207,29 +219,6 @@ impl PluginLoader {
         }
 
         Ok(canonical_requested)
-    }
-
-    /// Create a plugin context
-    pub fn create_context(&self, plugin_id: &str, query: Option<String>) -> Result<PluginContext, PluginError> {
-        let manifests = self.manifests.lock().unwrap();
-        let Some(manifest) = manifests.get(plugin_id) else {
-            return Err(PluginError::NotFound(plugin_id.to_string()));
-        };
-
-        let plugin_type_dir = match manifest.plugin_type {
-            PluginType::Frontend => "frontend",
-            PluginType::Backend => "backend",
-            PluginType::Hybrid => "hybrid",
-        };
-
-        let plugin_dir = self.plugins_dir.join(plugin_type_dir).join(plugin_id);
-
-        Ok(PluginContext {
-            plugin_id: plugin_id.to_string(),
-            app_data_dir: self.app_data_dir.clone(),
-            plugin_dir,
-            query,
-        })
     }
 }
 

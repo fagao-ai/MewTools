@@ -6,10 +6,17 @@
   "description": "Encode and decode Base64 strings",
   "type": "frontend",
   "entry": {
-    "frontend": "index.ts"
+    "frontend": "index.ts",
+    "frontendBundle": "dist/index.js"
   },
   "activation": {
-    "keywords": ["base64", "encode", "decode", "编码", "解码"],
+    "keywords": [
+      "base64",
+      "encode",
+      "decode",
+      "编码",
+      "解码"
+    ],
     "autoload": true
   },
   "permissions": {

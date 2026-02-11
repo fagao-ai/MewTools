@@ -1,0 +1,12 @@
+[package]
+name = "mewtools-plugin-sdk"
+version = "0.1.0"
+edition = "2021"
+description = "SDK for developing MewTools plugins"
+license = "MIT"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["full"] }
+thiserror = "1"
