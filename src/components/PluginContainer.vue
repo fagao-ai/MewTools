@@ -18,7 +18,8 @@
     <div class="plugin-content">
       <component
         :is="component"
-        v-if="component"
+        v-if="component && pluginContext"
+        :context="pluginContext"
         :plugin-id="pluginId"
         :query="query"
       />
@@ -30,15 +31,21 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue';
+import { createPluginContext } from '../core/plugin-context';
+
 interface Props {
   pluginId: string;
   component: any;
   query?: string;
 }
 
-withDefaults(defineProps<Props>(), {
+const props = withDefaults(defineProps<Props>(), {
   query: '',
 });
+
+// Create plugin context
+const pluginContext = computed(() => createPluginContext(props.pluginId, props.query));
 
 defineEmits<{
   close: [];

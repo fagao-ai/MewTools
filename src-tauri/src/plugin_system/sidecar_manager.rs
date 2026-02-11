@@ -317,8 +317,42 @@ impl SidecarManager {
 
     /// Resolve the binary path for a plugin
     fn resolve_binary_path(&self, plugin_id: &str) -> Result<PathBuf, PluginError> {
-        // Load manifest to get binary name
-        let manifest_path = self.base_path.join(plugin_id).join("plugin.json");
+        // Try to find plugin in subdirectories (frontend, backend, hybrid)
+        let subdirs = ["frontend", "backend", "hybrid"];
+
+        let mut manifest_path = None;
+        let mut plugin_dir = None;
+
+        for subdir in &subdirs {
+            let candidate_dir = self.base_path.join(subdir).join(plugin_id);
+            let candidate_manifest = candidate_dir.join("plugin.json");
+
+            if candidate_manifest.exists() {
+                manifest_path = Some(candidate_manifest);
+                plugin_dir = Some(candidate_dir);
+                break;
+            }
+        }
+
+        // Fallback: try direct path (plugins/{plugin_id})
+        if manifest_path.is_none() {
+            let candidate_dir = self.base_path.join(plugin_id);
+            let candidate_manifest = candidate_dir.join("plugin.json");
+
+            if candidate_manifest.exists() {
+                manifest_path = Some(candidate_manifest);
+                plugin_dir = Some(candidate_dir);
+            }
+        }
+
+        let manifest_path = manifest_path.ok_or_else(|| {
+            PluginError::InvalidManifest(format!(
+                "Plugin manifest not found for '{}' in any subdirectory",
+                plugin_id
+            ))
+        })?;
+
+        let plugin_dir = plugin_dir.unwrap();
 
         let manifest = load_manifest(&manifest_path).map_err(|e| {
             PluginError::InvalidManifest(format!(
@@ -345,8 +379,8 @@ impl SidecarManager {
             binary_name
         };
 
-        // Construct path: plugins/{plugin_id}/{binary_name}
-        let binary_path = self.base_path.join(plugin_id).join(binary_name_with_ext);
+        // Construct path: {plugin_dir}/{binary_name}
+        let binary_path = plugin_dir.join(binary_name_with_ext);
 
         // Verify file exists
         if !binary_path.exists() {
@@ -361,7 +395,33 @@ impl SidecarManager {
 
     /// Get process configuration for a plugin
     fn get_process_config(&self, plugin_id: &str) -> Result<ProcessConfig, PluginError> {
-        let manifest_path = self.base_path.join(plugin_id).join("plugin.json");
+        // Try to find plugin in subdirectories (frontend, backend, hybrid)
+        let subdirs = ["frontend", "backend", "hybrid"];
+
+        let mut manifest_path = None;
+
+        for subdir in &subdirs {
+            let candidate = self.base_path.join(subdir).join(plugin_id).join("plugin.json");
+            if candidate.exists() {
+                manifest_path = Some(candidate);
+                break;
+            }
+        }
+
+        // Fallback: try direct path
+        if manifest_path.is_none() {
+            let candidate = self.base_path.join(plugin_id).join("plugin.json");
+            if candidate.exists() {
+                manifest_path = Some(candidate);
+            }
+        }
+
+        let manifest_path = manifest_path.ok_or_else(|| {
+            PluginError::InitializationFailed(format!(
+                "Plugin manifest not found for '{}'",
+                plugin_id
+            ))
+        })?;
 
         let manifest = load_manifest(&manifest_path).map_err(|e| {
             PluginError::InitializationFailed(format!("Failed to load manifest: {}", e))
