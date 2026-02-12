@@ -406,18 +406,22 @@ defineExpose({
 .launcher-wrapper {
   width: 100%;
   height: 100%;
+  border-radius: 20px; /* 外层也需要圆角！ */
+  overflow: hidden; /* 裁剪超出部分 */
 }
 
 .quick-launcher {
   width: 100%;
   height: 100%;
-  background: var(--bg-color, #ffffff);
-  border-radius: 12px;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
-  overflow: hidden;
+  background: rgba(10, 6, 18, 0.85); /* 更深邃的紫黑 */
+  backdrop-filter: blur(24px);
+  border: 1px solid rgba(139, 92, 246, 0.12);
+  border-radius: 20px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6);
   display: flex;
   flex-direction: column;
-  animation: fadeIn 0.2s ease-out;
+  animation: fadeIn 200ms ease-out;
+  overflow: hidden; /* 关键：让内容不超出圆角！ */
 }
 
 @keyframes fadeIn {
@@ -442,26 +446,34 @@ defineExpose({
   align-items: stretch;
   gap: 0;
   flex-shrink: 0;
+  padding-bottom: 8px;
+  margin-bottom: 4px;
 }
 
 .settings-button {
   background: transparent;
   border: none;
-  border-left: 1px solid var(--border-color, #e0e0e0);
-  color: var(--text-secondary, #666);
+  margin-left: 4px;
+  color: #A0A0A0;
   cursor: pointer;
   padding: 12px 16px;
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.2s;
+  transition: all 200ms;
   font-size: 18px;
   flex-shrink: 0;
+  border-radius: 12px;
 }
 
 .settings-button:hover {
-  background: var(--hover-bg, #f0f0f0);
-  color: var(--text-primary, #333);
+  background: rgba(255, 255, 255, 0.05);
+  color: #C0C0C0;
+}
+
+.settings-button:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px #3B82F6;
 }
 
 .plugin-list {
@@ -480,18 +492,19 @@ defineExpose({
 }
 
 .plugin-list::-webkit-scrollbar-thumb {
-  background: var(--scrollbar-thumb, #ccc);
-  border-radius: 4px;
+  background: #2A2A2A;
+  border-radius: 9999px;
+  transition: background 200ms;
 }
 
 .plugin-list::-webkit-scrollbar-thumb:hover {
-  background: var(--scrollbar-thumb-hover, #999);
+  background: #3A3A3A;
 }
 
 .no-results {
   padding: 20px;
   text-align: center;
-  color: var(--text-secondary, #666);
+  color: #707070;
   flex: 1;
   display: flex;
   align-items: center;
@@ -502,17 +515,5 @@ defineExpose({
 .no-results p {
   margin: 0;
   font-size: 14px;
-}
-
-/* Dark mode */
-@media (prefers-color-scheme: dark) {
-  .quick-launcher {
-    --bg-color: #2a2a2a;
-    --text-secondary: #999;
-    --text-primary: #fff;
-    --hover-bg: #3a3a3a;
-    --scrollbar-thumb: #444;
-    --scrollbar-thumb-hover: #555;
-  }
 }
 </style>

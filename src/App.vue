@@ -9,7 +9,7 @@ const launcherRef = ref<InstanceType<typeof QuickLauncher> | null>(null);
 
 onMounted(async () => {
   console.log('[MewTools] Application initialized');
-  console.log('[MewTools] Press Cmd+Option+Space (Mac) or Ctrl+Alt+Space (Win/Linux) to toggle launcher');
+  console.log('[MewTools] Press Option+Space (Mac) or Alt+Space (Win/Linux) to toggle launcher');
 
   const appWindow = getCurrentWindow();
 
@@ -27,7 +27,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="app">
+  <div class="app dark bg-transparent overflow-hidden">
     <QuickLauncher ref="launcherRef" />
     <Toast />
     <ConfirmDialog />
@@ -46,20 +46,15 @@ html, body {
 }
 
 :root {
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell,
-    'Open Sans', 'Helvetica Neue', sans-serif;
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   font-size: 16px;
-  line-height: 24px;
-  font-weight: 400;
-
-  color: #0f0f0f;
+  line-height: 1.5;
+  color: #ffffff;
   background-color: transparent;
 
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  -webkit-text-size-adjust: 100%;
+  text-rendering: optimizeLegibility;
 }
 
 body {
@@ -68,11 +63,36 @@ body {
   background-color: transparent;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    color: #f6f6f6;
-    background-color: transparent;
-  }
+/* Global focus-visible styles for accessibility */
+*:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px #0F0A1A, 0 0 0 4px #8B5CF6;
+}
+
+/* Global scrollbar styles */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #342840;
+  border-radius: 9999px;
+  transition: background 200ms;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #3E3250;
+}
+
+/* Firefox scrollbar */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #342840 transparent;
 }
 </style>
 
@@ -80,7 +100,7 @@ body {
 .app {
   width: 100vw;
   height: 100vh;
-  overflow: hidden;
-  background-color: transparent;
+  border-radius: 20px; /* 最外层容器也要圆角 */
+  overflow: hidden; /* 裁剪超出部分 */
 }
 </style>

@@ -135,12 +135,12 @@ generate();
   font-size: 20px;
   font-weight: 600;
   margin: 0 0 4px 0;
-  color: #333;
+  color: white;
 }
 
 .subtitle {
   font-size: 13px;
-  color: #666;
+  color: #A0A0A0;
   margin: 0;
 }
 
@@ -150,8 +150,10 @@ generate();
   align-items: center;
   justify-content: center;
   padding: 12px;
-  background: #f5f5f5;
-  border-radius: 8px;
+  background: rgba(18, 18, 18, 0.75);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
 }
 
 .option {
@@ -160,10 +162,12 @@ generate();
   gap: 6px;
   cursor: pointer;
   font-size: 14px;
+  color: white;
 }
 
 .option input[type="checkbox"] {
   cursor: pointer;
+  accent-color: #3B82F6;
 }
 
 .number-input {
@@ -171,14 +175,25 @@ generate();
   align-items: center;
   gap: 8px;
   font-size: 14px;
+  color: white;
 }
 
 .number-input input {
   width: 60px;
-  padding: 4px 8px;
-  border: 1px solid #e0e0e0;
-  border-radius: 4px;
+  padding: 6px 8px;
+  background: rgba(10, 10, 10, 0.75);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
   font-size: 14px;
+  color: white;
+  transition: all 200ms;
+}
+
+.number-input input:focus {
+  outline: none;
+  border-color: #3B82F6;
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.5);
 }
 
 .actions {
@@ -188,37 +203,48 @@ generate();
 
 .btn {
   padding: 10px 24px;
-  border: 1px solid #e0e0e0;
-  border-radius: 6px;
-  background: white;
+  background: rgba(18, 18, 18, 0.75);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
+  color: white;
   cursor: pointer;
   font-size: 14px;
   font-weight: 500;
-  transition: all 0.2s;
+  transition: all 200ms;
+}
+
+.btn:hover {
+  background: rgba(30, 30, 30, 0.85);
+  border-color: rgba(255, 255, 255, 0.15);
 }
 
 .btn-primary {
-  background: #3b82f6;
-  color: white;
-  border-color: #3b82f6;
+  background: linear-gradient(to right, #3B82F6, #2563EB);
+  border-color: transparent;
+  box-shadow: 0 0 20px rgba(59, 130, 246, 0.3);
 }
 
 .btn-primary:hover {
-  background: #2563eb;
+  background: linear-gradient(to right, #60A5FA, #3B82F6);
+  box-shadow: 0 0 30px rgba(59, 130, 246, 0.5);
 }
 
 .btn-small {
-  padding: 4px 12px;
-  border: 1px solid #e0e0e0;
-  border-radius: 4px;
-  background: white;
+  padding: 6px 12px;
+  background: rgba(18, 18, 18, 0.75);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  color: white;
   cursor: pointer;
   font-size: 12px;
-  transition: all 0.2s;
+  transition: all 200ms;
 }
 
 .btn-small:hover {
-  background: #f5f5f5;
+  background: rgba(30, 30, 30, 0.85);
+  border-color: rgba(255, 255, 255, 0.15);
 }
 
 .output {
@@ -233,7 +259,7 @@ generate();
   align-items: center;
   font-size: 12px;
   font-weight: 600;
-  color: #666;
+  color: #A0A0A0;
   text-transform: uppercase;
 }
 
@@ -250,16 +276,20 @@ generate();
   justify-content: space-between;
   align-items: center;
   padding: 10px 12px;
-  background: #f9f9f9;
-  border-radius: 6px;
+  background: rgba(18, 18, 18, 0.75);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
   cursor: pointer;
-  transition: all 0.2s;
-  font-family: 'Courier New', monospace;
+  transition: all 200ms;
+  font-family: 'JetBrains Mono', 'Courier New', monospace;
   font-size: 13px;
+  color: white;
 }
 
 .uuid-item:hover {
-  background: #e8e8e8;
+  background: rgba(30, 30, 30, 0.85);
+  border-color: rgba(255, 255, 255, 0.15);
 }
 
 .uuid-text {
@@ -269,7 +299,7 @@ generate();
 
 .copy-icon {
   opacity: 0;
-  transition: opacity 0.2s;
+  transition: opacity 200ms;
 }
 
 .uuid-item:hover .copy-icon {
@@ -281,12 +311,15 @@ generate();
   bottom: 20px;
   left: 50%;
   transform: translateX(-50%);
-  background: #333;
+  background: rgba(30, 30, 30, 0.85);
+  backdrop-filter: blur(24px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
   color: white;
   padding: 12px 24px;
-  border-radius: 8px;
+  border-radius: 16px;
   font-size: 14px;
-  animation: slideUp 0.3s ease-out;
+  box-shadow: 0 12px 24px rgba(0, 0, 0, 0.7);
+  animation: slideUp 300ms ease-out;
   z-index: 1000;
 }
 
@@ -298,67 +331,6 @@ generate();
   to {
     opacity: 1;
     transform: translateX(-50%) translateY(0);
-  }
-}
-
-@media (prefers-color-scheme: dark) {
-  .header h2 {
-    color: white;
-  }
-
-  .subtitle {
-    color: #999;
-  }
-
-  .options {
-    background: #2a2a2a;
-  }
-
-  .option {
-    color: white;
-  }
-
-  .number-input {
-    color: white;
-  }
-
-  .number-input input {
-    background: #1a1a1a;
-    border-color: #3a3a3a;
-    color: white;
-  }
-
-  .btn {
-    background: #2a2a2a;
-    border-color: #3a3a3a;
-    color: white;
-  }
-
-  .btn:hover {
-    background: #333;
-  }
-
-  .btn-small {
-    background: #2a2a2a;
-    border-color: #3a3a3a;
-    color: white;
-  }
-
-  .btn-small:hover {
-    background: #333;
-  }
-
-  .output-header {
-    color: #999;
-  }
-
-  .uuid-item {
-    background: #2a2a2a;
-    color: white;
-  }
-
-  .uuid-item:hover {
-    background: #333;
   }
 }
 </style>

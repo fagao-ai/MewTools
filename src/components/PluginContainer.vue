@@ -89,7 +89,7 @@ defineEmits<{
   background: transparent;
   color: var(--text-secondary, #666);
   cursor: pointer;
-  border-radius: 6px;
+  border-radius: 12px;
   transition: all 0.2s;
 }
 

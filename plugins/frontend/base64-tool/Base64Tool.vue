@@ -128,7 +128,7 @@ async function pasteFromClipboard() {
 
 .tabs {
   display: flex;
-  border-bottom: 1px solid #e0e0e0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .tab {
@@ -139,19 +139,19 @@ async function pasteFromClipboard() {
   cursor: pointer;
   font-size: 14px;
   font-weight: 500;
-  color: #666;
-  transition: all 0.2s;
+  color: #A0A0A0;
+  transition: all 200ms;
   border-bottom: 2px solid transparent;
 }
 
 .tab:hover {
-  color: #333;
-  background: #f5f5f5;
+  color: white;
+  background: rgba(255, 255, 255, 0.05);
 }
 
 .tab.active {
-  color: #3b82f6;
-  border-bottom-color: #3b82f6;
+  color: #60A5FA;
+  border-bottom-color: #3B82F6;
 }
 
 .content {
@@ -178,51 +178,65 @@ async function pasteFromClipboard() {
   align-items: center;
   font-size: 12px;
   font-weight: 600;
-  color: #666;
+  color: #A0A0A0;
   text-transform: uppercase;
 }
 
 .btn-small {
-  padding: 4px 12px;
-  border: 1px solid #e0e0e0;
-  border-radius: 4px;
-  background: white;
+  padding: 6px 12px;
+  background: rgba(18, 18, 18, 0.75);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  color: white;
   cursor: pointer;
   font-size: 12px;
-  transition: all 0.2s;
+  transition: all 200ms;
 }
 
 .btn-small:hover {
-  background: #f5f5f5;
+  background: rgba(30, 30, 30, 0.85);
+  border-color: rgba(255, 255, 255, 0.15);
 }
 
 .textarea {
   flex: 1;
   padding: 12px;
-  border: 1px solid #e0e0e0;
-  border-radius: 6px;
-  font-family: 'Courier New', monospace;
+  background: rgba(18, 18, 18, 0.75);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
+  font-family: 'JetBrains Mono', 'Courier New', monospace;
   font-size: 13px;
   line-height: 1.6;
   resize: none;
   min-height: 0;
+  color: white;
+  transition: all 200ms;
+}
+
+.textarea::placeholder {
+  color: #707070;
 }
 
 .textarea:focus {
   outline: none;
-  border-color: #3b82f6;
+  border-color: #3B82F6;
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.5);
 }
 
 .textarea.output {
-  background: #f9f9f9;
+  background: rgba(10, 10, 10, 0.75);
 }
 
 .error {
-  color: #c33;
+  color: #FCA5A5;
   font-size: 12px;
   padding: 8px 12px;
-  background: #fee;
-  border-radius: 4px;
+  background: rgba(239, 68, 68, 0.2);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(239, 68, 68, 0.3);
+  border-radius: 12px;
 }
 
 .toast {
@@ -230,12 +244,15 @@ async function pasteFromClipboard() {
   bottom: 20px;
   left: 50%;
   transform: translateX(-50%);
-  background: #333;
+  background: rgba(30, 30, 30, 0.85);
+  backdrop-filter: blur(24px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
   color: white;
   padding: 12px 24px;
-  border-radius: 8px;
+  border-radius: 16px;
   font-size: 14px;
-  animation: slideUp 0.3s ease-out;
+  box-shadow: 0 12px 24px rgba(0, 0, 0, 0.7);
+  animation: slideUp 300ms ease-out;
 }
 
 @keyframes slideUp {
@@ -246,49 +263,6 @@ async function pasteFromClipboard() {
   to {
     opacity: 1;
     transform: translateX(-50%) translateY(0);
-  }
-}
-
-@media (prefers-color-scheme: dark) {
-  .tabs {
-    border-bottom-color: #3a3a3a;
-  }
-
-  .tab {
-    color: #999;
-  }
-
-  .tab:hover {
-    color: #fff;
-    background: #3a3a3a;
-  }
-
-  .tab.active {
-    color: #60a5fa;
-  }
-
-  .section-header {
-    color: #999;
-  }
-
-  .btn-small {
-    background: #2a2a2a;
-    border-color: #3a3a3a;
-    color: white;
-  }
-
-  .btn-small:hover {
-    background: #333;
-  }
-
-  .textarea {
-    background: #2a2a2a;
-    border-color: #3a3a3a;
-    color: white;
-  }
-
-  .textarea.output {
-    background: #1a1a1a;
   }
 }
 </style>

@@ -1,12 +1,15 @@
 <template>
   <div
-    class="plugin-card"
-    :class="{ selected }"
+    class="plugin-card group"
+    :class="{ 'plugin-card-selected': selected }"
+    tabindex="0"
+    role="button"
+    :aria-pressed="selected"
     @click="$emit('click')"
   >
     <div class="plugin-icon">
-      <img v-if="plugin.icon" :src="plugin.icon" :alt="plugin.name" />
-      <div v-else class="default-icon">
+      <img v-if="plugin.icon" :src="plugin.icon" :alt="plugin.name" class="w-full h-full rounded-lg object-cover" />
+      <div v-else class="default-icon" :style="iconStyle">
         {{ plugin.name.charAt(0).toUpperCase() }}
       </div>
     </div>
@@ -32,6 +35,7 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue';
 import type { PluginManifest } from '../types/plugin';
 
 interface Props {
@@ -39,33 +43,66 @@ interface Props {
   selected?: boolean;
 }
 
-withDefaults(defineProps<Props>(), {
+const props = withDefaults(defineProps<Props>(), {
   selected: false,
 });
 
 defineEmits<{
   click: [];
 }>();
+
+// Color palette for plugin icons
+const iconColors = [
+  { from: '#8B5CF6', to: '#7C3AED', glow: 'rgba(139, 92, 246, 0.4)' },   // Purple
+  { from: '#06B6D4', to: '#0891B2', glow: 'rgba(6, 182, 212, 0.4)' },    // Cyan
+  { from: '#F59E0B', to: '#D97706', glow: 'rgba(245, 158, 11, 0.4)' },   // Amber
+  { from: '#EF4444', to: '#DC2626', glow: 'rgba(239, 68, 68, 0.4)' },    // Red
+  { from: '#22C55E', to: '#16A34A', glow: 'rgba(34, 197, 94, 0.4)' },    // Green
+  { from: '#EC4899', to: '#DB2777', glow: 'rgba(236, 72, 153, 0.4)' },   // Pink
+  { from: '#3B82F6', to: '#2563EB', glow: 'rgba(59, 130, 246, 0.4)' },   // Blue
+  { from: '#10B981', to: '#059669', glow: 'rgba(16, 185, 129, 0.4)' },   // Emerald
+];
+
+// Generate consistent color based on plugin ID
+const iconColor = computed(() => {
+  const hash = props.plugin.id.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
+  const index = hash % iconColors.length;
+  return iconColors[index];
+});
+
+const iconStyle = computed(() => ({
+  background: `linear-gradient(135deg, ${iconColor.value.from}, ${iconColor.value.to})`,
+  boxShadow: `0 0 20px ${iconColor.value.glow}`,
+}));
 </script>
 
 <style scoped>
 .plugin-card {
   display: flex;
   align-items: center;
-  padding: 10px 20px;
+  padding: 16px 20px;
   cursor: pointer;
-  transition: background-color 0.2s;
-  border-left: 3px solid transparent;
+  transition: all 200ms;
+  border-left: 2px solid transparent;
+  border-radius: 10px;
   min-height: 0;
+  background: transparent; /* 关键：默认完全透明！ */
 }
 
 .plugin-card:hover {
-  background: var(--hover-bg, #f5f5f5);
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 10px;
 }
 
-.plugin-card.selected {
-  background: var(--selected-bg, #e8f4fd);
-  border-left-color: var(--primary-color, #007aff);
+.plugin-card:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px rgba(139, 92, 246, 0.5);
+}
+
+.plugin-card-selected {
+  background: rgba(255, 255, 255, 0.08); /* 只是提亮，不加灰色！ */
+  border-left-color: #8B5CF6;
+  border-radius: 10px;
 }
 
 .plugin-icon {
@@ -75,22 +112,14 @@ defineEmits<{
   flex-shrink: 0;
 }
 
-.plugin-icon img {
-  width: 100%;
-  height: 100%;
-  border-radius: 8px;
-  object-fit: cover;
-}
-
 .default-icon {
-  width: 100%;
-  height: 100%;
+  width: 36px;
+  height: 36px;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--primary-color, #007aff);
   color: white;
-  border-radius: 8px;
+  border-radius: 12px;
   font-size: 18px;
   font-weight: 600;
 }
@@ -103,14 +132,14 @@ defineEmits<{
 .plugin-name {
   font-size: 14px;
   font-weight: 600;
-  color: var(--text-primary, #000);
-  margin-bottom: 1px;
+  color: rgba(255, 255, 255, 0.95); /* 亮白，通透 */
+  margin-bottom: 4px;
 }
 
 .plugin-description {
   font-size: 12px;
-  color: var(--text-secondary, #666);
-  margin-bottom: 2px;
+  color: rgba(255, 255, 255, 0.55); /* 半透明白，不是灰色！ */
+  margin-bottom: 6px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -118,17 +147,26 @@ defineEmits<{
 
 .plugin-keywords {
   display: flex;
-  gap: 4px;
+  gap: 6px;
   flex-wrap: wrap;
+  margin-top: 2px;
 }
 
 .keyword {
   display: inline-block;
-  padding: 1px 6px;
-  background: var(--keyword-bg, #e0e0e0);
-  color: var(--text-secondary, #666);
-  border-radius: 3px;
+  padding: 2px 6px;
+  background: rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(12px);
+  color: rgba(255, 255, 255, 0.4);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  border-radius: 6px;
   font-size: 10px;
+  transition: all 200ms;
+}
+
+.plugin-card:hover .keyword {
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.5);
 }
 
 .plugin-meta {
@@ -138,23 +176,6 @@ defineEmits<{
 
 .plugin-version {
   font-size: 11px;
-  color: var(--text-tertiary, #999);
-}
-
-/* Dark mode */
-@media (prefers-color-scheme: dark) {
-  .plugin-card {
-    --hover-bg: #3a3a3a;
-    --selected-bg: #1a3a5a;
-    --text-primary: #ffffff;
-    --text-secondary: #999;
-    --text-tertiary: #666;
-    --keyword-bg: #3a3a3a;
-    --primary-color: #0a84ff;
-  }
-
-  .plugin-card.selected {
-    border-left-color: #0a84ff;
-  }
+  color: rgba(255, 255, 255, 0.3);
 }
 </style>

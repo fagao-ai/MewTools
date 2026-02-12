@@ -1,15 +1,7 @@
 <template>
   <div class="plugin-search-bar">
     <div class="search-icon">
-      <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
-        <path
-          d="M9 17A8 8 0 1 0 9 1a8 8 0 0 0 0 16zM19 19l-4.35-4.35"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        />
-      </svg>
+      <MagnifyingGlassIcon class="w-6 h-6" />
     </div>
 
     <input
@@ -18,6 +10,8 @@
       :value="modelValue"
       :placeholder="placeholder"
       class="search-input"
+      aria-label="Search plugins"
+      role="searchbox"
       @input="handleInput"
       @keydown.esc="handleClear"
     />
@@ -25,23 +19,17 @@
     <button
       v-if="modelValue"
       class="clear-button"
+      aria-label="Clear search"
       @click="handleClear"
     >
-      <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-        <path
-          d="M12 4L4 12M4 4l8 8"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        />
-      </svg>
+      <XMarkIcon class="w-5 h-5" />
     </button>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, onMounted } from 'vue';
+import { MagnifyingGlassIcon, XMarkIcon } from '@heroicons/vue/24/outline';
 
 interface Props {
   modelValue: string;
@@ -82,20 +70,32 @@ onMounted(() => {
 .plugin-search-bar {
   display: flex;
   align-items: center;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--border-color, #e0e0e0);
-  background: var(--bg-color, #ffffff);
+  padding: 16px 20px;
+  background: transparent; /* 去掉背景色，让它融入 */
   flex-shrink: 0;
   flex: 1;
   min-width: 0;
-  border-right: none;
+  border-radius: 0;
+  border: none; /* 完全去掉边框！ */
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08); /* 极细的分割线 */
+  transition: all 200ms;
+}
+
+.plugin-search-bar:focus-within {
+  background: transparent;
+  border-bottom-color: rgba(139, 92, 246, 0.3); /* focus 时分割线变紫色 */
 }
 
 .search-icon {
   display: flex;
   align-items: center;
-  color: var(--text-secondary, #666);
-  margin-right: 12px;
+  color: rgba(255, 255, 255, 0.35); /* 淡灰，融合 */
+  margin-right: 16px;
+  transition: color 200ms;
+}
+
+.plugin-search-bar:focus-within .search-icon {
+  color: rgba(139, 92, 246, 0.8); /* focus 时变紫 */
 }
 
 .search-input {
@@ -104,38 +104,31 @@ onMounted(() => {
   outline: none;
   font-size: 16px;
   background: transparent;
-  color: var(--text-primary, #000);
+  color: rgba(255, 255, 255, 0.95); /* 亮白，通透 */
+  transition: all 200ms;
 }
 
 .search-input::placeholder {
-  color: var(--text-secondary, #999);
+  color: rgba(255, 255, 255, 0.35); /* 淡，融合 */
 }
 
 .clear-button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 4px;
+  padding: 6px;
   border: none;
   background: transparent;
-  color: var(--text-secondary, #666);
+  border-radius: 8px;
+  color: rgba(255, 255, 255, 0.35);
   cursor: pointer;
-  border-radius: 4px;
-  transition: background-color 0.2s;
+  transition: all 200ms;
 }
 
 .clear-button:hover {
-  background: var(--hover-bg, #f0f0f0);
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.7);
 }
 
-/* Dark mode */
-@media (prefers-color-scheme: dark) {
-  .plugin-search-bar {
-    --bg-color: #2a2a2a;
-    --border-color: #3a3a3a;
-    --text-primary: #ffffff;
-    --text-secondary: #999;
-    --hover-bg: #3a3a3a;
-  }
+.clear-button:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px #8B5CF6;
 }
 </style>

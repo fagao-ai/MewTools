@@ -138,15 +138,17 @@ function updateDisplay() {
 <style scoped>
 .calculator {
   padding: 16px;
-  background: var(--bg-color, #ffffff);
-  border-radius: 8px;
+  background: transparent;
+  border-radius: 16px;
 }
 
 .display {
   width: 100%;
   height: 80px;
-  background: var(--display-bg, #f5f5f5);
-  border-radius: 8px;
+  background: rgba(10, 10, 10, 0.75);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
   padding: 20px;
   margin-bottom: 16px;
   font-size: 32px;
@@ -155,7 +157,7 @@ function updateDisplay() {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--text-primary, #000);
+  color: white;
 }
 
 .buttons {
@@ -167,17 +169,20 @@ function updateDisplay() {
 .btn {
   height: 60px;
   border: none;
-  border-radius: 8px;
+  border-radius: 16px;
   font-size: 20px;
   font-weight: 600;
   cursor: pointer;
-  background: var(--btn-bg, #e0e0e0);
-  color: var(--text-primary, #000);
-  transition: all 0.2s;
+  background: rgba(58, 58, 58, 0.75);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: white;
+  transition: all 200ms;
 }
 
 .btn:hover {
-  background: var(--btn-hover, #d0d0d0);
+  background: rgba(74, 74, 74, 0.85);
+  border-color: rgba(255, 255, 255, 0.15);
   transform: scale(1.02);
 }
 
@@ -186,46 +191,35 @@ function updateDisplay() {
 }
 
 .btn-operator {
-  background: var(--operator-bg, #ff9500);
-  color: white;
+  background: linear-gradient(135deg, #FF9500, #FF8000);
+  border-color: transparent;
+  box-shadow: 0 0 20px rgba(255, 149, 0, 0.3);
 }
 
 .btn-operator:hover {
-  background: var(--operator-hover, #ff8000);
+  background: linear-gradient(135deg, #FFAA33, #FF9500);
+  box-shadow: 0 0 30px rgba(255, 149, 0, 0.5);
 }
 
 .btn-equals {
-  background: var(--equals-bg, #34c759);
-  color: white;
+  background: linear-gradient(135deg, #34C759, #28A745);
+  border-color: transparent;
+  box-shadow: 0 0 20px rgba(52, 199, 89, 0.3);
 }
 
 .btn-equals:hover {
-  background: var(--equals-hover, #28a745);
+  background: linear-gradient(135deg, #40D761, #34C759);
+  box-shadow: 0 0 30px rgba(52, 199, 89, 0.5);
 }
 
 .btn-clear {
-  background: var(--clear-bg, #ff3b30);
-  color: white;
+  background: linear-gradient(135deg, #FF3B30, #FF2D20);
+  border-color: transparent;
+  box-shadow: 0 0 20px rgba(255, 59, 48, 0.3);
 }
 
 .btn-clear:hover {
-  background: var(--clear-hover, #ff2d20);
-}
-
-/* Dark mode */
-@media (prefers-color-scheme: dark) {
-  .calculator {
-    --bg-color: #2a2a2a;
-    --display-bg: #1a1a1a;
-    --text-primary: #ffffff;
-    --btn-bg: #3a3a3a;
-    --btn-hover: #4a4a4a;
-    --operator-bg: #ff9500;
-    --operator-hover: #ff8000;
-    --equals-bg: #34c759;
-    --equals-hover: #28a745;
-    --clear-bg: #ff3b30;
-    --clear-hover: #ff2d20;
-  }
+  background: linear-gradient(135deg, #FF4D42, #FF3B30);
+  box-shadow: 0 0 30px rgba(255, 59, 48, 0.5);
 }
 </style>

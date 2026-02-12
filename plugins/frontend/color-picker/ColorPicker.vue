@@ -160,9 +160,10 @@ async function copyToClipboard(text: string) {
 .color-preview {
   width: 100%;
   height: 120px;
-  border-radius: 8px;
+  border-radius: 12px;
   margin-bottom: 20px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  box-shadow: 0 8px 16px rgba(0, 0, 0, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
 .color-input {
@@ -175,19 +176,34 @@ async function copyToClipboard(text: string) {
 .native-picker {
   width: 60px;
   height: 40px;
-  border: none;
-  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 16px;
   cursor: pointer;
+  background: transparent;
 }
 
 .text-input {
   flex: 1;
-  padding: 10px 16px;
-  border: 1px solid #e0e0e0;
-  border-radius: 8px;
+  padding: 12px 16px;
+  background: rgba(18, 18, 18, 0.75);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
   font-size: 16px;
-  font-family: 'Courier New', monospace;
+  font-family: 'JetBrains Mono', 'Courier New', monospace;
   text-transform: uppercase;
+  color: white;
+  transition: all 200ms;
+}
+
+.text-input::placeholder {
+  color: #707070;
+}
+
+.text-input:focus {
+  outline: none;
+  border-color: #3B82F6;
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.5);
 }
 
 .color-formats {
@@ -205,30 +221,34 @@ async function copyToClipboard(text: string) {
 .format-group label {
   font-size: 12px;
   font-weight: 600;
-  color: #666;
+  color: #A0A0A0;
   text-transform: uppercase;
 }
 
 .format-value {
   padding: 12px 16px;
-  background: #f5f5f5;
-  border-radius: 6px;
-  font-family: 'Courier New', monospace;
+  background: rgba(18, 18, 18, 0.75);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
+  font-family: 'JetBrains Mono', 'Courier New', monospace;
   font-size: 14px;
   cursor: pointer;
   position: relative;
-  transition: background-color 0.2s;
+  transition: all 200ms;
+  color: white;
 }
 
 .format-value:hover {
-  background: #e8e8e8;
+  background: rgba(30, 30, 30, 0.85);
+  border-color: rgba(255, 255, 255, 0.15);
 }
 
 .format-value .copy-hint {
   position: absolute;
   right: 16px;
   font-size: 11px;
-  color: #999;
+  color: #707070;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 
@@ -237,12 +257,15 @@ async function copyToClipboard(text: string) {
   bottom: 20px;
   left: 50%;
   transform: translateX(-50%);
-  background: #333;
+  background: rgba(30, 30, 30, 0.85);
+  backdrop-filter: blur(24px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
   color: white;
   padding: 12px 24px;
-  border-radius: 8px;
+  border-radius: 16px;
   font-size: 14px;
-  animation: slideUp 0.3s ease-out;
+  box-shadow: 0 12px 24px rgba(0, 0, 0, 0.7);
+  animation: slideUp 300ms ease-out;
 }
 
 @keyframes slideUp {
@@ -253,27 +276,6 @@ async function copyToClipboard(text: string) {
   to {
     opacity: 1;
     transform: translateX(-50%) translateY(0);
-  }
-}
-
-@media (prefers-color-scheme: dark) {
-  .text-input {
-    background: #2a2a2a;
-    border-color: #3a3a3a;
-    color: white;
-  }
-
-  .format-value {
-    background: #2a2a2a;
-    color: white;
-  }
-
-  .format-value:hover {
-    background: #333;
-  }
-
-  .format-group label {
-    color: #999;
   }
 }
 </style>

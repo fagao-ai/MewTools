@@ -120,24 +120,33 @@ onMounted(() => {
 .input-section label {
   font-size: 12px;
   font-weight: 600;
-  color: #666;
+  color: #A0A0A0;
   text-transform: uppercase;
 }
 
 .textarea {
   padding: 12px;
-  border: 1px solid #e0e0e0;
-  border-radius: 6px;
-  font-family: 'Courier New', monospace;
+  background: rgba(18, 18, 18, 0.75);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
+  font-family: 'JetBrains Mono', 'Courier New', monospace;
   font-size: 13px;
   line-height: 1.6;
   resize: vertical;
   min-height: 80px;
+  color: white;
+  transition: all 200ms;
+}
+
+.textarea::placeholder {
+  color: #707070;
 }
 
 .textarea:focus {
   outline: none;
-  border-color: #3b82f6;
+  border-color: #3B82F6;
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.5);
 }
 
 .hashes-section {
@@ -148,14 +157,17 @@ onMounted(() => {
 
 .hash-item {
   padding: 12px;
-  background: #f9f9f9;
-  border-radius: 8px;
+  background: rgba(18, 18, 18, 0.75);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: all 200ms;
 }
 
 .hash-item:hover {
-  background: #e8e8e8;
+  background: rgba(30, 30, 30, 0.85);
+  border-color: rgba(255, 255, 255, 0.15);
 }
 
 .hash-header {
@@ -168,19 +180,21 @@ onMounted(() => {
 .hash-name {
   font-size: 12px;
   font-weight: 600;
-  color: #666;
+  color: #A0A0A0;
   text-transform: uppercase;
 }
 
 .btn-copy {
   padding: 4px 12px;
-  border: 1px solid #e0e0e0;
-  border-radius: 4px;
-  background: white;
+  background: rgba(10, 10, 10, 0.75);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  color: white;
   cursor: pointer;
   font-size: 11px;
   opacity: 0;
-  transition: opacity 0.2s;
+  transition: all 200ms;
 }
 
 .hash-item:hover .btn-copy {
@@ -188,13 +202,14 @@ onMounted(() => {
 }
 
 .btn-copy:hover {
-  background: #f5f5f5;
+  background: rgba(30, 30, 30, 0.85);
+  border-color: rgba(255, 255, 255, 0.15);
 }
 
 .hash-value {
-  font-family: 'Courier New', monospace;
+  font-family: 'JetBrains Mono', 'Courier New', monospace;
   font-size: 12px;
-  color: #333;
+  color: #E0E0E0;
   word-break: break-all;
   line-height: 1.5;
 }
@@ -204,12 +219,15 @@ onMounted(() => {
   bottom: 20px;
   left: 50%;
   transform: translateX(-50%);
-  background: #333;
+  background: rgba(30, 30, 30, 0.85);
+  backdrop-filter: blur(24px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
   color: white;
   padding: 12px 24px;
-  border-radius: 8px;
+  border-radius: 16px;
   font-size: 14px;
-  animation: slideUp 0.3s ease-out;
+  box-shadow: 0 12px 24px rgba(0, 0, 0, 0.7);
+  animation: slideUp 300ms ease-out;
   z-index: 1000;
 }
 
@@ -221,44 +239,6 @@ onMounted(() => {
   to {
     opacity: 1;
     transform: translateX(-50%) translateY(0);
-  }
-}
-
-@media (prefers-color-scheme: dark) {
-  .input-section label {
-    color: #999;
-  }
-
-  .textarea {
-    background: #2a2a2a;
-    border-color: #3a3a3a;
-    color: white;
-  }
-
-  .hash-item {
-    background: #2a2a2a;
-  }
-
-  .hash-item:hover {
-    background: #333;
-  }
-
-  .hash-name {
-    color: #999;
-  }
-
-  .btn-copy {
-    background: #1a1a1a;
-    border-color: #3a3a3a;
-    color: white;
-  }
-
-  .btn-copy:hover {
-    background: #333;
-  }
-
-  .hash-value {
-    color: #ddd;
   }
 }
 </style>
