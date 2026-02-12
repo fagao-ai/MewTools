@@ -1,49 +1,48 @@
 <template>
-  <div class="json-formatter">
-    <div class="toolbar">
-      <button @click="format" class="btn btn-primary">Format</button>
-      <button @click="minify" class="btn">Minify</button>
-      <button @click="copyOutput" class="btn">Copy</button>
-      <button @click="clear" class="btn">Clear</button>
-      <button @click="pasteFromClipboard" class="btn">Paste</button>
-    </div>
+  <div class="json-ide" tabindex="0" @keydown="handleKeyDown">
+    <IDEToolbar
+      :search-query="searchQuery"
+      @format="format"
+      @minify="minify"
+      @expand="expandAll"
+      @collapse="collapseAll"
+      @sort="sort"
+      @search="onSearch"
+      @copy="copyToClipboard"
+      ref="toolbarRef"
+    />
 
     <div class="editor-container">
-      <div class="editor-section">
-        <div class="editor-header">
-          <span>Input</span>
-          <span v-if="inputError" class="error-badge">{{ inputError }}</span>
-          <span v-else-if="input" class="info-badge">{{ inputLines }} lines</span>
-        </div>
-        <textarea
-          v-model="input"
-          placeholder="Paste your JSON here..."
-          class="editor"
-          spellcheck="false"
-        ></textarea>
-      </div>
-
-      <div class="editor-section">
-        <div class="editor-header">
-          <span>Output</span>
-          <span v-if="output" class="success-badge">Valid JSON</span>
-        </div>
-        <textarea
-          v-model="output"
-          readonly
-          placeholder="Formatted JSON will appear here..."
-          class="editor"
-          spellcheck="false"
-        ></textarea>
-      </div>
+      <JsonCodeEditor
+        ref="editorRef"
+        v-model="jsonContent"
+        :placeholder="'Enter JSON here...'"
+        @change="onEditorChange"
+      />
     </div>
 
-    <div v-if="copied" class="toast">Copied to clipboard!</div>
+    <IDEStatusbar
+      :is-valid="isValid"
+      :cursor-line="cursorLine"
+      :cursor-column="cursorColumn"
+      :character-count="characterCount"
+    />
+
+    <!-- Toast notification -->
+    <transition name="toast">
+      <div v-if="toast.show" class="toast" :class="toast.type">
+        {{ toast.message }}
+      </div>
+    </transition>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue';
+import { ref, computed, onMounted, watch } from 'vue';
+import IDEToolbar from './components/IDEToolbar.vue';
+import IDEStatusbar from './components/IDEStatusbar.vue';
+import JsonCodeEditor from './components/JsonCodeEditor.vue';
+import { useJsonParser } from './composables/useJsonParser';
 
 interface Props {
   pluginId: string;
@@ -52,199 +51,178 @@ interface Props {
 
 const props = defineProps<Props>();
 
-const input = ref('');
-const output = ref('');
-const inputError = ref('');
-const copied = ref(false);
+// Initialize composables
+const jsonParser = useJsonParser();
 
-const inputLines = computed(() => {
-  return input.value.split('\n').length;
+// State
+const jsonContent = ref('');
+const searchQuery = ref('');
+const cursorLine = ref(1);
+const cursorColumn = ref(1);
+const characterCount = ref(0);
+const toolbarRef = ref();
+const editorRef = ref<InstanceType<typeof JsonCodeEditor>>();
+
+// Toast state
+const toast = ref({
+  show: false,
+  message: '',
+  type: 'success' as 'success' | 'error' | 'info'
 });
 
+// Computed
+const isValid = computed(() => {
+  try {
+    JSON.parse(jsonContent.value);
+    return true;
+  } catch {
+    return false;
+  }
+});
+
+// Functions
 function format() {
   try {
-    const parsed = JSON.parse(input.value);
-    output.value = JSON.stringify(parsed, null, 2);
-    inputError.value = '';
+    jsonContent.value = jsonParser.format(jsonContent.value);
+    showToast('Formatted successfully!', 'success');
   } catch (err: any) {
-    inputError.value = err.message || 'Invalid JSON';
-    output.value = '';
+    showToast(err.message || 'Invalid JSON', 'error');
   }
 }
 
 function minify() {
   try {
-    const parsed = JSON.parse(input.value);
-    output.value = JSON.stringify(parsed);
-    inputError.value = '';
+    jsonContent.value = jsonParser.minify(jsonContent.value);
+    showToast('Minified successfully!', 'success');
   } catch (err: any) {
-    inputError.value = err.message || 'Invalid JSON';
-    output.value = '';
+    showToast(err.message || 'Invalid JSON', 'error');
   }
 }
 
-async function copyOutput() {
-  if (!output.value) {
-    return;
-  }
-
+function sort() {
   try {
-    await navigator.clipboard.writeText(output.value);
-    copied.value = true;
-    setTimeout(() => {
-      copied.value = false;
-    }, 2000);
-  } catch (err) {
-    console.error('Failed to copy:', err);
+    jsonContent.value = jsonParser.sort(jsonContent.value);
+    showToast('Sorted keys alphabetically!', 'success');
+  } catch (err: any) {
+    showToast(err.message || 'Invalid JSON', 'error');
   }
 }
 
-async function pasteFromClipboard() {
+function expandAll() {
+  editorRef.value?.expandAll?.();
+  showToast('Expanded all!', 'success');
+}
+
+function collapseAll() {
+  editorRef.value?.collapseAll?.();
+  showToast('Collapsed all!', 'success');
+}
+
+function onSearch(query: string) {
+  searchQuery.value = query;
+  editorRef.value?.search?.(query);
+}
+
+function onEditorChange(value: string) {
+  characterCount.value = value.length;
+
+  // Update cursor position
+  const pos = editorRef.value?.getCursorPosition?.();
+  if (pos) {
+    cursorLine.value = pos.line;
+    cursorColumn.value = pos.column;
+  }
+}
+
+async function copyToClipboard() {
   try {
-    const text = await navigator.clipboard.readText();
-    input.value = text;
+    await navigator.clipboard.writeText(jsonContent.value);
+    showToast('Copied to clipboard!', 'success');
   } catch (err) {
-    console.error('Failed to paste:', err);
+    showToast('Failed to copy', 'error');
   }
 }
 
-function clear() {
-  input.value = '';
-  output.value = '';
-  inputError.value = '';
+function showToast(message: string, type: 'success' | 'error' | 'info') {
+  toast.value = { show: true, message, type };
+  setTimeout(() => {
+    toast.value.show = false;
+  }, 2000);
 }
+
+// Keyboard shortcuts
+function handleKeyDown(event: KeyboardEvent) {
+  // Ctrl+F - Focus search
+  if ((event.ctrlKey || event.metaKey) && event.key === 'f') {
+    event.preventDefault();
+    const searchInput = document.querySelector('.search-input-target') as HTMLInputElement;
+    if (searchInput) {
+      searchInput.focus();
+      searchInput.select();
+    }
+  }
+
+  // Ctrl+L - Format
+  if ((event.ctrlKey || event.metaKey) && event.key === 'l') {
+    event.preventDefault();
+    format();
+  }
+}
+
+// Initialize with sample JSON
+onMounted(() => {
+  jsonContent.value = `{
+  "metadata": {
+    "id": "IDE-7721-X",
+    "version": 1.4,
+    "active": true
+  },
+  "features": [
+    "Syntax Highlighting",
+    "Code Folding",
+    "Auto-format"
+  ],
+  "config": null
+}`;
+
+  characterCount.value = jsonContent.value.length;
+});
+
+// Handle query from plugin activation
+watch(() => props.query, (newQuery) => {
+  if (newQuery) {
+    try {
+      const parsed = JSON.parse(newQuery);
+      jsonContent.value = JSON.stringify(parsed, null, 2);
+    } catch {
+      jsonContent.value = newQuery;
+    }
+  }
+}, { immediate: true });
 </script>
 
 <style scoped>
-.json-formatter {
+.json-ide {
   display: flex;
   flex-direction: column;
-  height: 100%;
-  padding: 16px;
-  gap: 12px;
-}
-
-.toolbar {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.btn {
-  padding: 10px 20px;
-  border-radius: 16px;
-  font-weight: 500;
-  color: white;
-  background: rgba(18, 18, 18, 0.75);
-  backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  cursor: pointer;
-  font-size: 14px;
-  transition: all 200ms;
-}
-
-.btn:hover {
-  background: rgba(30, 30, 30, 0.85);
-  border-color: rgba(255, 255, 255, 0.15);
-}
-
-.btn:focus-visible {
+  height: 100vh;
+  background: #05040a;
+  overflow: hidden;
   outline: none;
-  box-shadow: 0 0 0 2px #121212, 0 0 0 4px #3B82F6;
-}
-
-.btn-primary {
-  background: linear-gradient(to right, #3B82F6, #2563EB);
-  border-color: transparent;
-  box-shadow: 0 0 20px rgba(59, 130, 246, 0.3);
-}
-
-.btn-primary:hover {
-  background: linear-gradient(to right, #60A5FA, #3B82F6);
-  box-shadow: 0 0 30px rgba(59, 130, 246, 0.5);
 }
 
 .editor-container {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
   flex: 1;
-  min-height: 0;
-}
-
-.editor-section {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-height: 0;
-}
-
-.editor-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-size: 12px;
-  font-weight: 600;
-  color: #A0A0A0;
-  text-transform: uppercase;
-}
-
-.error-badge {
-  background: rgba(239, 68, 68, 0.2);
-  backdrop-filter: blur(12px);
-  color: #FCA5A5;
-  border: 1px solid rgba(239, 68, 68, 0.3);
-  padding: 2px 8px;
+  background: rgba(0, 0, 0, 0.3);
+  box-shadow: inset 0 2px 15px rgba(0, 0, 0, 0.5);
+  border: 1px solid rgba(255, 255, 255, 0.03);
+  margin: 12px;
   border-radius: 12px;
-  font-size: 11px;
+  overflow: hidden;
 }
 
-.info-badge {
-  background: rgba(59, 130, 246, 0.2);
-  backdrop-filter: blur(12px);
-  color: #93C5FD;
-  border: 1px solid rgba(59, 130, 246, 0.3);
-  padding: 2px 8px;
-  border-radius: 12px;
-  font-size: 11px;
-}
-
-.success-badge {
-  background: rgba(34, 197, 94, 0.2);
-  backdrop-filter: blur(12px);
-  color: #86EFAC;
-  border: 1px solid rgba(34, 197, 94, 0.3);
-  padding: 2px 8px;
-  border-radius: 12px;
-  font-size: 11px;
-}
-
-.editor {
-  flex: 1;
-  padding: 12px;
-  background: rgba(18, 18, 18, 0.75);
-  backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 16px;
-  font-family: 'JetBrains Mono', 'Courier New', monospace;
-  font-size: 13px;
-  line-height: 1.6;
-  resize: none;
-  min-height: 0;
-  color: white;
-  transition: all 200ms;
-}
-
-.editor::placeholder {
-  color: #707070;
-}
-
-.editor:focus {
-  outline: none;
-  border-color: #3B82F6;
-  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.5);
-}
-
+/* Toast notifications */
 .toast {
   position: fixed;
   bottom: 20px;
@@ -258,17 +236,127 @@ function clear() {
   border-radius: 16px;
   font-size: 14px;
   box-shadow: 0 12px 24px rgba(0, 0, 0, 0.7);
-  animation: slideUp 300ms ease-out;
+  z-index: 1000;
 }
 
-@keyframes slideUp {
-  from {
-    opacity: 0;
-    transform: translateX(-50%) translateY(20px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(-50%) translateY(0);
-  }
+.toast.success {
+  border-color: rgba(16, 185, 129, 0.4);
+  background: rgba(16, 185, 129, 0.15);
 }
+
+.toast.error {
+  border-color: rgba(239, 68, 68, 0.4);
+  background: rgba(239, 68, 68, 0.15);
+}
+
+.toast.info {
+  border-color: rgba(99, 102, 241, 0.4);
+  background: rgba(99, 102, 241, 0.15);
+}
+
+.toast-enter-active,
+.toast-leave-active {
+  transition: all 0.3s ease;
+}
+
+.toast-enter-from,
+.toast-leave-to {
+  opacity: 0;
+  transform: translateX(-50%) translateY(20px);
+}
+</style>
+
+<style>
+/* Global Material Symbols font support */
+.material-symbols-outlined {
+  font-family: 'Material Symbols Outlined';
+  font-weight: normal;
+  font-style: normal;
+  font-size: 24px;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  display: inline-block;
+  white-space: nowrap;
+  word-wrap: normal;
+  direction: ltr;
+  font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+}
+
+/* CodeMirror Custom Styles */
+.cm-editor {
+  height: 100%;
+  background: transparent !important;
+}
+
+.cm-scroller {
+  font-family: 'JetBrains Mono', 'Fira Code', 'Consolas', monospace !important;
+  font-size: 13px;
+  line-height: 24px;
+}
+
+.cm-gutters {
+  background: rgba(255, 255, 255, 0.02) !important;
+  border-right: 1px solid rgba(255, 255, 255, 0.05) !important;
+}
+
+.cm-activeLineGutter {
+  background: rgba(99, 102, 241, 0.1) !important;
+}
+
+.cm-activeLine {
+  background: rgba(99, 102, 241, 0.05) !important;
+}
+
+.cm-selectionBackground {
+  background: rgba(99, 102, 241, 0.2) !important;
+}
+
+.cm-cursor {
+  border-left-color: #6366f1 !important;
+  border-left-width: 2px !important;
+}
+
+/* Fold markers */
+.cm-foldGutter {
+  cursor: pointer;
+}
+
+.cm-foldGutter .cm-fold-marker-open,
+.cm-foldGutter .cm-fold-marker-closed {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  font-size: 8px;
+  color: rgba(255, 255, 255, 0.4);
+  transition: all 0.2s ease;
+}
+
+.cm-foldGutter .cm-fold-marker-closed {
+  color: #6366f1;
+}
+
+.cm-foldGutter:hover .cm-fold-marker-open,
+.cm-foldGutter:hover .cm-fold-marker-closed {
+  color: rgba(255, 255, 255, 0.8);
+}
+
+/* Folded content styling */
+.cm-foldPlaceholder {
+  background: rgba(99, 102, 241, 0.15) !important;
+  border: 1px solid rgba(99, 102, 241, 0.3) !important;
+  border-radius: 4px !important;
+  padding: 0 6px !important;
+  color: rgba(255, 255, 255, 0.6) !important;
+  font-style: italic;
+}
+
+/* JSON specific syntax highlighting */
+.ͼe { color: #9cdcfe; } /* Property names (keys) */
+.ͼf { color: #ce9178; } /* Strings */
+.ͼg { color: #b5cea8; } /* Numbers */
+.ͼh { color: #569cd6; } /* Booleans and null */
+.ͼi { color: #ffd700; } /* Brackets and punctuation */
 </style>

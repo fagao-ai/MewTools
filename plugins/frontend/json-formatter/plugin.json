@@ -22,8 +22,8 @@
     "clipboard": true
   },
   "ui": {
-    "width": 600,
-    "height": 500,
+    "width": 750,
+    "height": 650,
     "resizable": true
   }
 }
