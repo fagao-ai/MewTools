@@ -1,48 +1,59 @@
 <template>
   <div class="launcher-wrapper">
-    <!-- Quick Launcher -->
-    <div v-if="visible" class="quick-launcher" @keydown="handleKeyDown">
-      <!-- Show search bar and plugin list only when no plugin is active -->
-      <div v-if="!activePlugin" class="launcher-content">
-        <div class="search-header">
-          <PluginSearchBar
-            v-model="query"
-            :placeholder="placeholder"
-            @input="handleSearch"
-            @clear="handleClear"
-          />
-          <button
-            class="settings-button"
-            @click="openPluginManager"
-            title="Plugin Manager"
-          >
-            <i class="pi pi-cog"></i>
-          </button>
+    <!-- Quick Launcher with cosmic glow border -->
+    <div v-if="visible" class="launcher-border-wrapper">
+      <div class="quick-launcher" @keydown="handleKeyDown">
+        <!-- Show search bar and plugin list only when no plugin is active -->
+        <div v-if="!activePlugin" class="launcher-content">
+          <div class="search-header">
+            <PluginSearchBar
+              v-model="query"
+              :placeholder="placeholder"
+              @input="handleSearch"
+              @clear="handleClear"
+            />
+            <button
+              class="settings-button"
+              @click="openPluginManager"
+              title="Plugin Manager"
+            >
+              <i class="pi pi-cog"></i>
+            </button>
+          </div>
+
+          <!-- Section header -->
+          <div v-if="filteredPlugins.length > 0" class="section-header">
+            SUGGESTIONS
+          </div>
+
+          <div v-if="filteredPlugins.length > 0" ref="pluginListRef" class="plugin-list">
+            <PluginCard
+              v-for="(plugin, index) in filteredPlugins"
+              :key="plugin.manifest.id"
+              :ref="el => { if (el) pluginCardRefs[index] = el }"
+              :plugin="plugin.manifest"
+              :selected="index === selectedIndex"
+              @click="selectPlugin(index)"
+            />
+          </div>
+
+          <div v-else class="no-results">
+            <p>No plugins found</p>
+          </div>
+
+          <!-- Footer -->
+          <LauncherFooter />
         </div>
 
-        <div v-if="filteredPlugins.length > 0" class="plugin-list">
-          <PluginCard
-            v-for="(plugin, index) in filteredPlugins"
-            :key="plugin.manifest.id"
-            :plugin="plugin.manifest"
-            :selected="index === selectedIndex"
-            @click="selectPlugin(index)"
-          />
-        </div>
-
-        <div v-else class="no-results">
-          <p>No plugins found</p>
-        </div>
+        <!-- Show plugin container when a plugin is active -->
+        <PluginContainer
+          v-if="activePlugin"
+          :plugin-id="activePlugin.manifest.id"
+          :component="activePlugin.api.component"
+          :query="query"
+          @close="deactivatePlugin"
+        />
       </div>
-
-      <!-- Show plugin container when a plugin is active -->
-      <PluginContainer
-        v-if="activePlugin"
-        :plugin-id="activePlugin.manifest.id"
-        :component="activePlugin.api.component"
-        :query="query"
-        @close="deactivatePlugin"
-      />
     </div>
 
     <!-- Plugin Manager Dialog (outside of v-if="visible") -->
@@ -71,6 +82,7 @@ import PluginSearchBar from './PluginSearchBar.vue';
 import PluginCard from './PluginCard.vue';
 import PluginContainer from './PluginContainer.vue';
 import PluginManager from './PluginManager.vue';
+import LauncherFooter from './LauncherFooter.vue';
 
 const appWindow = getCurrentWindow();
 
@@ -81,6 +93,8 @@ const activePlugin = ref<LoadedPlugin | null>(null);
 const managerVisible = ref(false);
 const availablePlugins = ref<PluginManifest[]>([]);
 const allowAutoHide = ref(true); // Controls auto-hide on focus loss
+const pluginListRef = ref<HTMLElement | null>(null);
+const pluginCardRefs = ref<any[]>([]);
 
 const placeholder = computed(() => {
   return 'Search plugins...';
@@ -131,6 +145,22 @@ const filteredPlugins = computed(() => {
 // Reset selected index when filtered plugins change
 watch(filteredPlugins, () => {
   selectedIndex.value = 0;
+  pluginCardRefs.value = []; // Clear refs when plugins change
+});
+
+// Scroll to selected plugin when selection changes
+watch(selectedIndex, (newIndex) => {
+  // Use nextTick to ensure DOM is updated
+  setTimeout(() => {
+    const selectedCard = pluginCardRefs.value[newIndex];
+    if (selectedCard && selectedCard.$el) {
+      selectedCard.$el.scrollIntoView({
+        behavior: 'smooth',
+        block: 'nearest',
+        inline: 'nearest'
+      });
+    }
+  }, 0);
 });
 
 function handleSearch() {
@@ -406,22 +436,33 @@ defineExpose({
 .launcher-wrapper {
   width: 100%;
   height: 100%;
-  border-radius: 20px; /* 外层也需要圆角！ */
-  overflow: hidden; /* 裁剪超出部分 */
+  border-radius: 17px;
+  overflow: hidden;
+}
+
+.launcher-border-wrapper {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  padding: 1px;
+  background: linear-gradient(135deg, #22d3ee, #8b5cf6);
+  border-radius: 17px;
+  box-shadow:
+    0 0 20px rgba(34, 211, 238, 0.3),
+    0 0 40px rgba(139, 92, 246, 0.2),
+    0 8px 32px rgba(0, 0, 0, 0.6);
 }
 
 .quick-launcher {
   width: 100%;
   height: 100%;
-  background: rgba(10, 6, 18, 0.85); /* 更深邃的紫黑 */
-  backdrop-filter: blur(24px);
-  border: 1px solid rgba(139, 92, 246, 0.12);
-  border-radius: 20px;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6);
+  background: linear-gradient(135deg, #1e1b4b 0%, #111827 100%);
+  backdrop-filter: blur(32px) saturate(200%);
+  border-radius: 16px;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
   animation: fadeIn 200ms ease-out;
-  overflow: hidden; /* 关键：让内容不超出圆角！ */
 }
 
 @keyframes fadeIn {
@@ -443,43 +484,52 @@ defineExpose({
 
 .search-header {
   display: flex;
-  align-items: stretch;
-  gap: 0;
+  align-items: center;
   flex-shrink: 0;
-  padding-bottom: 8px;
-  margin-bottom: 4px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
 }
 
 .settings-button {
   background: transparent;
   border: none;
-  margin-left: 4px;
-  color: #A0A0A0;
+  color: rgba(165, 180, 252, 0.7);
   cursor: pointer;
-  padding: 12px 16px;
+  padding: 20px 24px;
   display: flex;
   align-items: center;
   justify-content: center;
   transition: all 200ms;
   font-size: 18px;
   flex-shrink: 0;
-  border-radius: 12px;
+  border-left: 1px solid rgba(255, 255, 255, 0.05);
 }
 
 .settings-button:hover {
   background: rgba(255, 255, 255, 0.05);
-  color: #C0C0C0;
+  color: rgba(165, 180, 252, 1);
 }
 
 .settings-button:focus-visible {
   outline: none;
-  box-shadow: inset 0 0 0 2px #3B82F6;
+  box-shadow: inset 0 0 0 2px rgba(79, 70, 229, 0.5);
+}
+
+.section-header {
+  color: rgba(165, 180, 252, 0.6);
+  text-transform: uppercase;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  padding: 12px 16px;
+  margin-top: 4px;
+  flex-shrink: 0;
 }
 
 .plugin-list {
   overflow-y: auto;
   flex: 1;
   min-height: 0;
+  padding: 0 8px;
 }
 
 /* Custom scrollbar */
@@ -504,7 +554,7 @@ defineExpose({
 .no-results {
   padding: 20px;
   text-align: center;
-  color: #707070;
+  color: rgba(165, 180, 252, 0.5);
   flex: 1;
   display: flex;
   align-items: center;

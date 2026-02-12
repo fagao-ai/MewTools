@@ -15,15 +15,6 @@
       @input="handleInput"
       @keydown.esc="handleClear"
     />
-
-    <button
-      v-if="modelValue"
-      class="clear-button"
-      aria-label="Clear search"
-      @click="handleClear"
-    >
-      <XMarkIcon class="w-5 h-5" />
-    </button>
   </div>
 </template>
 
@@ -70,65 +61,42 @@ onMounted(() => {
 .plugin-search-bar {
   display: flex;
   align-items: center;
-  padding: 16px 20px;
-  background: transparent; /* 去掉背景色，让它融入 */
+  padding: 20px 24px;
   flex-shrink: 0;
   flex: 1;
-  min-width: 0;
-  border-radius: 0;
-  border: none; /* 完全去掉边框！ */
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08); /* 极细的分割线 */
-  transition: all 200ms;
-}
-
-.plugin-search-bar:focus-within {
   background: transparent;
-  border-bottom-color: rgba(139, 92, 246, 0.3); /* focus 时分割线变紫色 */
+  border: none;
+  box-shadow: none;
 }
 
 .search-icon {
   display: flex;
   align-items: center;
-  color: rgba(255, 255, 255, 0.35); /* 淡灰，融合 */
+  color: rgba(165, 180, 252, 1);
   margin-right: 16px;
-  transition: color 200ms;
-}
-
-.plugin-search-bar:focus-within .search-icon {
-  color: rgba(139, 92, 246, 0.8); /* focus 时变紫 */
+  flex-shrink: 0;
 }
 
 .search-input {
   flex: 1;
   border: none;
   outline: none;
-  font-size: 16px;
+  font-size: 20px;
+  font-weight: 500;
   background: transparent;
-  color: rgba(255, 255, 255, 0.95); /* 亮白，通透 */
-  transition: all 200ms;
+  color: white;
+  letter-spacing: -0.02em;
+  box-shadow: none;
 }
 
 .search-input::placeholder {
-  color: rgba(255, 255, 255, 0.35); /* 淡，融合 */
+  color: white;
+  font-weight: 500;
 }
 
-.clear-button {
-  padding: 6px;
-  border: none;
-  background: transparent;
-  border-radius: 8px;
-  color: rgba(255, 255, 255, 0.35);
-  cursor: pointer;
-  transition: all 200ms;
-}
-
-.clear-button:hover {
-  background: rgba(255, 255, 255, 0.08);
-  color: rgba(255, 255, 255, 0.7);
-}
-
-.clear-button:focus-visible {
+.search-input:focus {
   outline: none;
-  box-shadow: 0 0 0 2px #8B5CF6;
+  border: none;
+  box-shadow: none;
 }
 </style>
