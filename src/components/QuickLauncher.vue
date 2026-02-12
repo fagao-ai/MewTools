@@ -80,6 +80,7 @@ const selectedIndex = ref(0);
 const activePlugin = ref<LoadedPlugin | null>(null);
 const managerVisible = ref(false);
 const availablePlugins = ref<PluginManifest[]>([]);
+const allowAutoHide = ref(true); // Controls auto-hide on focus loss
 
 const placeholder = computed(() => {
   return 'Search plugins...';
@@ -226,6 +227,11 @@ async function deactivatePlugin() {
   if (activePlugin.value?.api.onDeactivate) {
     await activePlugin.value.api.onDeactivate();
   }
+
+  // Reset auto-hide to default when plugin deactivates
+  console.log('[QuickLauncher] Resetting auto-hide to true on plugin deactivation');
+  allowAutoHide.value = true;
+
   activePlugin.value = null;
 
   // Restore window size when plugin is closed
@@ -257,6 +263,12 @@ async function hide() {
   visible.value = false;
   activePlugin.value = null;
   query.value = '';
+
+  // Defensive: Reset auto-hide when window hides
+  if (!allowAutoHide.value) {
+    console.log('[QuickLauncher] Resetting auto-hide to true on window hide');
+    allowAutoHide.value = true;
+  }
 
   // Actually hide the window
   try {
@@ -298,9 +310,22 @@ function handleHideEvent() {
   hide();
 }
 
+function handleAutoHideEvent(event: Event) {
+  const customEvent = event as CustomEvent<{ allow: boolean }>;
+  allowAutoHide.value = customEvent.detail.allow;
+  console.log(`[QuickLauncher] Auto-hide set to: ${allowAutoHide.value}`);
+}
+
+function handleGetAutoHideEvent(event: Event) {
+  const customEvent = event as CustomEvent<{ response: { value: boolean } }>;
+  customEvent.detail.response.value = allowAutoHide.value;
+}
+
 onMounted(() => {
   window.addEventListener('mew-launcher-show', handleShowEvent);
   window.addEventListener('mew-launcher-hide', handleHideEvent);
+  window.addEventListener('mew-launcher-auto-hide', handleAutoHideEvent);
+  window.addEventListener('mew-launcher-get-auto-hide', handleGetAutoHideEvent);
 
   // Listen for plugin events to refresh the list
   window.addEventListener('plugin-installed', handlePluginChange);
@@ -310,9 +335,11 @@ onMounted(() => {
 
   // Listen for window blur (lose focus) to auto-hide
   const unlisten = appWindow.onFocusChanged(({ payload: focused }) => {
-    if (!focused && visible.value) {
-      console.log('[QuickLauncher] Window lost focus, hiding...');
+    if (!focused && visible.value && allowAutoHide.value) {
+      console.log('[QuickLauncher] Window lost focus and auto-hide enabled, hiding...');
       hide();
+    } else if (!focused && visible.value && !allowAutoHide.value) {
+      console.log('[QuickLauncher] Window lost focus but auto-hide disabled, staying visible');
     }
   });
 
@@ -326,6 +353,8 @@ onMounted(() => {
 onUnmounted(() => {
   window.removeEventListener('mew-launcher-show', handleShowEvent);
   window.removeEventListener('mew-launcher-hide', handleHideEvent);
+  window.removeEventListener('mew-launcher-auto-hide', handleAutoHideEvent);
+  window.removeEventListener('mew-launcher-get-auto-hide', handleGetAutoHideEvent);
   window.removeEventListener('plugin-installed', handlePluginChange);
   window.removeEventListener('plugin-uninstalled', handlePluginChange);
   window.removeEventListener('plugin-enabled', handlePluginChange);

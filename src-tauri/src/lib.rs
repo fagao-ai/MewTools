@@ -137,17 +137,17 @@ pub fn run() {
 
             let handle = app.handle().clone();
 
-            // Register Cmd+K (Mac) or Alt+K (Windows/Linux)
+            // Register Cmd+Option+Space (Mac) or Ctrl+Alt+Space (Windows/Linux)
             #[cfg(target_os = "macos")]
             let shortcut = tauri_plugin_global_shortcut::Shortcut::new(
-                Some(Modifiers::SUPER),
-                Code::KeyK,
+                Some(Modifiers::SUPER | Modifiers::ALT),
+                Code::Space,
             );
 
             #[cfg(not(target_os = "macos"))]
             let shortcut = tauri_plugin_global_shortcut::Shortcut::new(
-                Some(Modifiers::ALT),
-                Code::KeyK,
+                Some(Modifiers::CONTROL | Modifiers::ALT),
+                Code::Space,
             );
 
             app.global_shortcut().on_shortcut(shortcut, move |_app, _shortcut, event| {
@@ -169,7 +169,7 @@ pub fn run() {
                 }
             })?;
 
-            println!("Global shortcut registered: Cmd+K (Mac) or Alt+K (Windows/Linux)");
+            println!("Global shortcut registered: Cmd+Option+Space (Mac) or Ctrl+Alt+Space (Windows/Linux)");
 
             Ok(())
         })

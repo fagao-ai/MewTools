@@ -1,0 +1,26 @@
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- 1. 背景：深色哑光材质，带一点点噪点感（纯色模拟） -->
+  <rect x="48" y="48" width="416" height="416" rx="100" fill="#121212"/>
+
+  <!-- 2. 材质细节：顶部微弱的高光，底部微弱的反光 -->
+  <path d="M48 148C48 92.77 92.77 48 148 48H364C419.23 48 464 92.77 464 148V160H48V148Z" fill="white" fill-opacity="0.03"/>
+  <path d="M48 364V464H364C419.23 464 464 419.23 464 364V440H48V364Z" fill="white" fill-opacity="0.02"/>
+
+  <!-- 3. 核心凹槽阴影（内阴影） -->
+  <path d="M128 128L192 384L256 256L320 384L384 128" stroke="#000000" stroke-width="48" stroke-linecap="round" stroke-linejoin="round" opacity="0.8"/>
+
+  <!-- 4. 核心符文：发光的 M/猫耳 -->
+  <path d="M128 128L192 384L256 256L320 384L384 128" stroke="url(#magic_grad)" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- 5. 符文辉光（Bloom效果） -->
+  <path d="M128 128L192 384L256 256L320 384L384 128" stroke="url(#magic_grad)" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" filter="blur(12px)" opacity="0.6"/>
+
+  <defs>
+    <!-- 渐变：赛博朋克紫青色，完全避开电竞红 -->
+    <linearGradient id="magic_grad" x1="128" y1="128" x2="384" y2="384" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#06B6D4"/> <!-- 青色 Cyan -->
+      <stop offset="0.5" stop-color="#8B5CF6"/> <!-- 紫色 -->
+      <stop offset="1" stop-color="#EC4899"/> <!-- 粉色 -->
+    </linearGradient>
+  </defs>
+</svg>

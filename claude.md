@@ -185,7 +185,7 @@ MewTools includes 7 useful plugins out of the box:
 
 ## Keyboard Shortcuts
 
-- **Cmd+K** (Mac) / **Alt+K** (Windows/Linux): Toggle quick launcher
+- **Cmd+Option+Space** (Mac) / **Ctrl+Alt+Space** (Windows/Linux): Toggle quick launcher
 - **Arrow Up/Down**: Navigate through plugin list
 - **Enter**: Select plugin
 - **Escape**: Close launcher or deactivate plugin

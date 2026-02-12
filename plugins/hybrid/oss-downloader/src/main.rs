@@ -1,14 +1,9 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::io::{self, BufRead, Write};
-use std::fs;
+use tokio::fs;
 use std::path::PathBuf;
-use chrono::Utc;
-use hmac::{Hmac, Mac};
-use sha1::Sha1;
-use base64::{Engine as _, engine::general_purpose};
-
-type HmacSha1 = Hmac<Sha1>;
+use opendal::{Operator, services};
 
 // JSON-RPC structures
 #[derive(Debug, Deserialize)]
@@ -49,15 +44,20 @@ struct ExecuteCommandParams {
     context: PluginContext,
 }
 
-// Download request - 直接接收配置参数，不依赖本地存储
+// Download request
 #[derive(Debug, Deserialize)]
 struct DownloadRequest {
+    storage_type: String,  // "oss" or "s3"
     endpoint: String,
     bucket: String,
     access_key_id: String,
     access_key_secret: String,
     object_key: String,
     save_path: String,
+    #[serde(default)]
+    region: Option<String>,  // S3 region (optional)
+    #[serde(default)]
+    enable_virtual_host_style: Option<bool>,  // false for path-style
 }
 
 // Response structures
@@ -82,7 +82,11 @@ impl OssDownloaderPlugin {
                 let request: DownloadRequest = serde_json::from_value(args.unwrap_or(Value::Null))
                     .map_err(|e| format!("Invalid request: {}", e))?;
 
-                match self.download_file(&request) {
+                // 使用 tokio runtime 执行异步下载
+                let rt = tokio::runtime::Runtime::new()
+                    .map_err(|e| format!("Failed to create runtime: {}", e))?;
+
+                match rt.block_on(self.download_file(&request)) {
                     Ok((file_path, file_size)) => Ok(serde_json::to_value(&DownloadResponse {
                         success: true,
                         file_path: Some(file_path),
@@ -93,7 +97,7 @@ impl OssDownloaderPlugin {
                         success: false,
                         file_path: None,
                         file_size: None,
-                        error: Some(e),
+                        error: Some(format!("{}", e)),
                     }).unwrap()),
                 }
             }
@@ -101,88 +105,74 @@ impl OssDownloaderPlugin {
         }
     }
 
-    fn download_file(&self, request: &DownloadRequest) -> Result<(String, u64), String> {
-        let object_key = &request.object_key;
+    async fn download_file(&self, request: &DownloadRequest) -> anyhow::Result<(String, u64)> {
+        // 根据存储类型创建不同的 Operator
+        let op = match request.storage_type.as_str() {
+            "oss" => {
+                // 阿里云 OSS
+                let builder = services::Oss::default()
+                    .endpoint(&request.endpoint)
+                    .bucket(&request.bucket)
+                    .access_key_id(&request.access_key_id)
+                    .access_key_secret(&request.access_key_secret);
 
-        // Build the URL
-        let url = format!(
-            "https://{}.{}/{}",
-            request.bucket,
-            request.endpoint,
-            object_key
-        );
+                Operator::new(builder)?.finish()
+            }
+            "s3" | "minio" => {
+                // AWS S3 或 MinIO
+                let mut builder = services::S3::default()
+                    .endpoint(&request.endpoint)
+                    .bucket(&request.bucket)
+                    .access_key_id(&request.access_key_id)
+                    .secret_access_key(&request.access_key_secret);
 
-        // Generate authorization signature
-        let date = Utc::now().format("%a, %d %b %Y %H:%M:%S GMT").to_string();
-        let authorization = self.generate_authorization(
-            &request.access_key_id,
-            &request.access_key_secret,
-            "GET",
-            &date,
-            &format!("/{}/{}", request.bucket, object_key),
-        )?;
+                // 设置 region（MinIO 通常使用 "us-east-1" 或任意值）
+                if let Some(region) = &request.region {
+                    builder = builder.region(region);
+                } else {
+                    builder = builder.region("us-east-1");
+                }
 
-        // Download the file
-        let client = reqwest::blocking::Client::new();
-        let response = client
-            .get(&url)
-            .header("Date", &date)
-            .header("Authorization", &authorization)
-            .send()
-            .map_err(|e| format!("Failed to send request: {}", e))?;
+                // 设置 addressing style
+                // 如果 enable_virtual_host_style 为 true，则启用虚拟主机风格
+                // 否则使用 path-style（MinIO 默认）
+                if request.enable_virtual_host_style.unwrap_or(false) {
+                    builder = builder.enable_virtual_host_style();
+                }
 
-        if !response.status().is_success() {
-            let status = response.status();
-            let body = response.text().unwrap_or_default();
-            return Err(format!("Request failed with status {}: {}", status, body));
-        }
+                Operator::new(builder)?.finish()
+            }
+            _ => {
+                return Err(anyhow::anyhow!(
+                    "Unsupported storage type: {}. Use 'oss' or 's3'",
+                    request.storage_type
+                ));
+            }
+        };
 
-        // Get file bytes
-        let bytes = response.bytes().map_err(|e| format!("Failed to read response: {}", e))?;
+        // 读取文件内容
+        let data = op.read(&request.object_key).await
+            .map_err(|e| anyhow::anyhow!("Failed to read from storage: {}", e))?;
 
-        // Determine save path
-        let file_name = object_key.split('/').last().unwrap_or("downloaded_file");
+        // 转换为字节数组
+        let bytes = data.to_vec();
+
+        // 确定保存路径
+        let file_name = request.object_key
+            .split('/')
+            .last()
+            .unwrap_or("downloaded_file");
+
         let save_path = PathBuf::from(&request.save_path).join(file_name);
 
-        // Write to file
-        fs::write(&save_path, &bytes).map_err(|e| format!("Failed to write file: {}", e))?;
+        // 写入文件
+        fs::write(&save_path, &bytes).await
+            .map_err(|e| anyhow::anyhow!("Failed to write file: {}", e))?;
 
         let file_size = bytes.len() as u64;
         let file_path = save_path.to_string_lossy().to_string();
 
         Ok((file_path, file_size))
-    }
-
-    fn generate_authorization(
-        &self,
-        access_key_id: &str,
-        access_key_secret: &str,
-        method: &str,
-        date: &str,
-        resource: &str,
-    ) -> Result<String, String> {
-        // Build string to sign
-        // StringToSign = HTTP-Verb + "\n" + Content-MD5 + "\n" + Content-Type + "\n" + Date + "\n" + CanonicalizedOSSHeaders + CanonicalizedResource
-        let string_to_sign = format!(
-            "{}\n\n\n{}\n{}",
-            method,
-            date,
-            resource
-        );
-
-        // Calculate signature using HMAC-SHA1 (Aliyun OSS uses SHA1)
-        let mut mac = HmacSha1::new_from_slice(access_key_secret.as_bytes())
-            .map_err(|e| format!("Failed to create HMAC: {}", e))?;
-
-        mac.update(string_to_sign.as_bytes());
-        let signature = mac.finalize();
-        let signature_bytes = signature.into_bytes();
-
-        // Base64 encode the signature
-        let signature_base64 = general_purpose::STANDARD.encode(&signature_bytes);
-
-        // Build authorization header
-        Ok(format!("OSS {}:{}", access_key_id, signature_base64))
     }
 }
 
@@ -192,7 +182,7 @@ fn main() {
     let mut stdout = io::stdout();
     let mut stderr = io::stderr();
 
-    writeln!(&mut stderr, "[OssDownloader] Plugin started").ok();
+    writeln!(&mut stderr, "[OssDownloader] Plugin started (using Apache OpenDAL - OSS & S3 support)").ok();
 
     // Read JSON-RPC requests from stdin
     for line in stdin.lock().lines() {

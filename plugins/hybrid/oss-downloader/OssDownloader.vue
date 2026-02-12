@@ -8,14 +8,21 @@
     <div class="content">
       <!-- Configuration Section -->
       <div class="config-section">
-        <h3>OSS Configuration</h3>
+        <h3>Storage Configuration</h3>
         <div class="config-form">
+          <div class="form-group">
+            <label>Storage Type:</label>
+            <select v-model="config.storageType" class="input">
+              <option value="s3">S3 / MinIO</option>
+              <option value="oss">Aliyun OSS</option>
+            </select>
+          </div>
           <div class="form-group">
             <label>Endpoint:</label>
             <input
               v-model="config.endpoint"
               type="text"
-              placeholder="e.g., oss-cn-hangzhou.aliyuncs.com"
+              :placeholder="config.storageType === 'oss' ? 'e.g., oss-cn-hangzhou.aliyuncs.com' : 'e.g., https://s3.paodingai.com'"
               class="input"
             />
           </div>
@@ -46,6 +53,33 @@
               class="input"
             />
           </div>
+
+          <!-- S3/MinIO specific options -->
+          <template v-if="config.storageType === 's3'">
+            <div class="form-group">
+              <label>Region:</label>
+              <input
+                v-model="config.region"
+                type="text"
+                placeholder="e.g., us-east-1"
+                class="input"
+              />
+              <p class="input-hint">MinIO usually uses "us-east-1" or any value</p>
+            </div>
+            <div class="form-group">
+              <label class="checkbox-label">
+                <input
+                  type="checkbox"
+                  v-model="config.enableVirtualHostStyle"
+                />
+                <span>Enable Virtual Host Style</span>
+              </label>
+              <p class="input-hint">
+                Uncheck for Path-Style addressing (MinIO default)
+              </p>
+            </div>
+          </template>
+
           <div class="form-actions">
             <button @click="saveConfig" class="btn btn-primary">
               Save Configuration
@@ -139,17 +173,23 @@ const props = defineProps<{
 }>();
 
 interface OssConfig {
+  storageType: 'oss' | 's3';  // 存储类型
   endpoint: string;
   bucket: string;
   accessKeyId: string;
   accessKeySecret: string;
+  region?: string;  // S3/MinIO region
+  enableVirtualHostStyle?: boolean;  // false = path-style
 }
 
 const config = ref<OssConfig>({
+  storageType: 's3',  // 默认 S3/MinIO
   endpoint: '',
   bucket: '',
   accessKeyId: '',
   accessKeySecret: '',
+  region: 'us-east-1',
+  enableVirtualHostStyle: false,  // MinIO 使用 path-style
 });
 
 const objectKey = ref('');
@@ -275,12 +315,9 @@ const selectSavePath = async () => {
       await window.setAlwaysOnTop(false);
     }
 
-    // 额外：暂时失去焦点，让系统 dialog 能够获得焦点
-    console.log('[OSS] Hiding window temporarily');
-    await window.hide();
-
-    // 给一点时间让窗口隐藏生效
-    await new Promise(resolve => setTimeout(resolve, 100));
+    // Disable auto-hide before opening dialog
+    console.log('[OSS] Disabling auto-hide before dialog');
+    props.context.ui.setAutoHide(false);
 
     try {
       console.log('[OSS] Opening dialog now...');
@@ -303,16 +340,15 @@ const selectSavePath = async () => {
         console.log('[OSS] No folder selected');
       }
     } finally {
-      // 恢复窗口显示
-      console.log('[OSS] Showing window again');
-      await window.show();
-      await window.setFocus();
-
       // 恢复 alwaysOnTop 设置
       if (wasAlwaysOnTop) {
         console.log('[OSS] Restoring alwaysOnTop');
         await window.setAlwaysOnTop(true);
       }
+
+      // Re-enable auto-hide
+      console.log('[OSS] Re-enabling auto-hide after dialog');
+      props.context.ui.setAutoHide(true);
     }
   } catch (error: any) {
     console.error('[OSS] Failed to select path:', error);
@@ -320,6 +356,10 @@ const selectSavePath = async () => {
       success: false,
       message: `Failed to open folder dialog: ${error.message || error}. Please enter the path manually.`,
     };
+
+    // Re-enable auto-hide even on error
+    console.log('[OSS] Re-enabling auto-hide after error');
+    props.context.ui.setAutoHide(true);
   } finally {
     dialogOpening.value = false;
   }
@@ -336,12 +376,15 @@ const downloadFile = async () => {
   try {
     // 后端只负责下载，配置从前端传递
     const response = await props.context.plugins.invoke('oss-downloader', 'download', {
+      storage_type: config.value.storageType,
       endpoint: config.value.endpoint,
       bucket: config.value.bucket,
       access_key_id: config.value.accessKeyId,
       access_key_secret: config.value.accessKeySecret,
       object_key: objectKey.value,
       save_path: savePath.value,
+      region: config.value.region,
+      enable_virtual_host_style: config.value.enableVirtualHostStyle,
     });
 
     if (response.success) {
@@ -619,5 +662,24 @@ const formatFileSize = (bytes: number): string => {
 
 .btn-quick-path:active {
   background: #e0e0e0;
+}
+
+.checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 14px;
+  color: #555;
+}
+
+.checkbox-label input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+}
+
+.checkbox-label span {
+  user-select: none;
 }
 </style>

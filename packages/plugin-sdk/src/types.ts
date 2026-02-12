@@ -145,6 +145,8 @@ export interface UIController {
   resize(width: number, height: number): void;
   notify(message: string, type?: 'info' | 'success' | 'warning' | 'error'): void;
   setHeight(height: number): void;
+  setAutoHide(allow: boolean): void;
+  getAutoHide(): boolean;
 }
 
 /**

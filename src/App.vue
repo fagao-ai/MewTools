@@ -9,7 +9,7 @@ const launcherRef = ref<InstanceType<typeof QuickLauncher> | null>(null);
 
 onMounted(async () => {
   console.log('[MewTools] Application initialized');
-  console.log('[MewTools] Press Cmd+K (Mac) or Alt+K (Win/Linux) to toggle launcher');
+  console.log('[MewTools] Press Cmd+Option+Space (Mac) or Ctrl+Alt+Space (Win/Linux) to toggle launcher');
 
   const appWindow = getCurrentWindow();
 

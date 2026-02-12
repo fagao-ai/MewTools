@@ -144,6 +144,23 @@ function createUIController(): UIController {
     setHeight(height: number): void {
       this.resize(window.innerWidth, height);
     },
+
+    setAutoHide(allow: boolean): void {
+      console.log(`[UIController] Setting auto-hide to: ${allow}`);
+      window.dispatchEvent(
+        new CustomEvent('mew-launcher-auto-hide', {
+          detail: { allow },
+        })
+      );
+    },
+
+    getAutoHide(): boolean {
+      const event = new CustomEvent('mew-launcher-get-auto-hide', {
+        detail: { response: { value: true } },
+      });
+      window.dispatchEvent(event);
+      return event.detail.response.value;
+    },
   };
 }
 
