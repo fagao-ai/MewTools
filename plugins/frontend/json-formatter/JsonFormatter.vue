@@ -1,32 +1,55 @@
 <template>
   <div class="json-ide" tabindex="0" @keydown="handleKeyDown">
-    <IDEToolbar
-      :search-query="searchQuery"
-      @format="format"
-      @minify="minify"
-      @expand="expandAll"
-      @collapse="collapseAll"
-      @sort="sort"
-      @search="onSearch"
-      @copy="copyToClipboard"
-      ref="toolbarRef"
-    />
+    <div class="editor-wrapper">
+      <!-- Floating toolbar -->
+      <div class="floating-toolbar">
+        <button class="toolbar-btn" @click="format" title="Format JSON (Ctrl+L)">
+          <span class="material-symbols-outlined">auto_fix_high</span>
+        </button>
+        <button class="toolbar-btn" @click="minify" title="Minify JSON">
+          <span class="material-symbols-outlined">compress</span>
+        </button>
+        <div class="toolbar-divider"></div>
+        <button class="toolbar-btn" @click="expandAll" title="Expand All">
+          <span class="material-symbols-outlined">unfold_more</span>
+        </button>
+        <button class="toolbar-btn" @click="collapseAll" title="Collapse All">
+          <span class="material-symbols-outlined">unfold_less</span>
+        </button>
+        <button class="toolbar-btn" @click="sort" title="Sort Keys">
+          <span class="material-symbols-outlined">sort_by_alpha</span>
+        </button>
+        <div class="toolbar-divider"></div>
+        <button class="toolbar-btn" @click="copyToClipboard" title="Copy to Clipboard">
+          <span class="material-symbols-outlined">content_copy</span>
+        </button>
+      </div>
 
-    <div class="editor-container">
-      <JsonCodeEditor
-        ref="editorRef"
-        v-model="jsonContent"
-        :placeholder="'Enter JSON here...'"
-        @change="onEditorChange"
-      />
+      <!-- Editor -->
+      <div class="editor-container">
+        <JsonCodeEditor
+          ref="editorRef"
+          v-model="jsonContent"
+          :placeholder="'Enter JSON here...'"
+          @change="onEditorChange"
+        />
+      </div>
     </div>
 
-    <IDEStatusbar
-      :is-valid="isValid"
-      :cursor-line="cursorLine"
-      :cursor-column="cursorColumn"
-      :character-count="characterCount"
-    />
+    <!-- Status bar -->
+    <div class="status-bar">
+      <div class="status-left">
+        <span class="status-item" :class="{ 'status-error': !isValid }">
+          <span class="material-symbols-outlined">{{ isValid ? 'check_circle' : 'error' }}</span>
+          {{ isValid ? 'Valid JSON' : 'Invalid JSON' }}
+        </span>
+      </div>
+      <div class="status-right">
+        <span class="status-item">Ln {{ cursorLine }}, Col {{ cursorColumn }}</span>
+        <span class="status-divider"></span>
+        <span class="status-item">{{ characterCount }} characters</span>
+      </div>
+    </div>
 
     <!-- Toast notification -->
     <transition name="toast">
@@ -39,8 +62,6 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue';
-import IDEToolbar from './components/IDEToolbar.vue';
-import IDEStatusbar from './components/IDEStatusbar.vue';
 import JsonCodeEditor from './components/JsonCodeEditor.vue';
 import { useJsonParser } from './composables/useJsonParser';
 
@@ -56,11 +77,9 @@ const jsonParser = useJsonParser();
 
 // State
 const jsonContent = ref('');
-const searchQuery = ref('');
 const cursorLine = ref(1);
 const cursorColumn = ref(1);
 const characterCount = ref(0);
-const toolbarRef = ref();
 const editorRef = ref<InstanceType<typeof JsonCodeEditor>>();
 
 // Toast state
@@ -118,11 +137,6 @@ function collapseAll() {
   showToast('Collapsed all!', 'success');
 }
 
-function onSearch(query: string) {
-  searchQuery.value = query;
-  editorRef.value?.search?.(query);
-}
-
 function onEditorChange(value: string) {
   characterCount.value = value.length;
 
@@ -152,16 +166,6 @@ function showToast(message: string, type: 'success' | 'error' | 'info') {
 
 // Keyboard shortcuts
 function handleKeyDown(event: KeyboardEvent) {
-  // Ctrl+F - Focus search
-  if ((event.ctrlKey || event.metaKey) && event.key === 'f') {
-    event.preventDefault();
-    const searchInput = document.querySelector('.search-input-target') as HTMLInputElement;
-    if (searchInput) {
-      searchInput.focus();
-      searchInput.select();
-    }
-  }
-
   // Ctrl+L - Format
   if ((event.ctrlKey || event.metaKey) && event.key === 'l') {
     event.preventDefault();
@@ -211,15 +215,127 @@ watch(() => props.query, (newQuery) => {
   outline: none;
 }
 
-.editor-container {
+.editor-wrapper {
   flex: 1;
   display: flex;
-  background: rgba(0, 0, 0, 0.3);
-  box-shadow: inset 0 2px 15px rgba(0, 0, 0, 0.5);
-  border: 1px solid rgba(255, 255, 255, 0.03);
+  flex-direction: column;
+  position: relative;
   margin: 12px;
   border-radius: 12px;
   overflow: hidden;
+  background: rgba(0, 0, 0, 0.3);
+  box-shadow: inset 0 2px 15px rgba(0, 0, 0, 0.5);
+  border: 1px solid rgba(255, 255, 255, 0.03);
+  /* No extra padding - toolbar is absolute positioned over content */
+}
+
+/* Floating toolbar positioned at top of editor */
+.floating-toolbar {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  background: rgba(30, 30, 35, 0.85);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
+  z-index: 100;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+/* Hide toolbar when search panel is active - search panel will appear in same position */
+.editor-wrapper:has(.cm-panel.cm-search) .floating-toolbar {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(-50%) translateY(-10px);
+}
+
+.toolbar-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: rgba(255, 255, 255, 0.6);
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.toolbar-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.95);
+}
+
+.toolbar-btn .material-symbols-outlined {
+  font-size: 18px;
+}
+
+.toolbar-divider {
+  width: 1px;
+  height: 20px;
+  background: rgba(255, 255, 255, 0.1);
+  margin: 0 2px;
+}
+
+.editor-container {
+  flex: 1;
+  display: flex;
+  overflow: hidden;
+  border-radius: 12px;
+  /* No padding - toolbar floats over the editor content */
+}
+
+/* Status bar at bottom */
+.status-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 16px;
+  background: rgba(255, 255, 255, 0.02);
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.status-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.status-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.status-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.status-item.status-error {
+  color: rgba(239, 68, 68, 0.8);
+}
+
+.status-item .material-symbols-outlined {
+  font-size: 14px;
+}
+
+.status-divider {
+  width: 1px;
+  height: 12px;
+  background: rgba(255, 255, 255, 0.1);
 }
 
 /* Toast notifications */

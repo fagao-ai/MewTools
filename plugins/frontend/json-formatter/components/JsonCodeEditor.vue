@@ -118,7 +118,7 @@ function createEditorExtensions(): Extension[] {
     // Language support
     json(),
 
-    // Search panel with all options enabled (default shows all options)
+    // Search panel - JetBrains style
     search({
       top: true,
     }),
@@ -177,7 +177,124 @@ onMounted(() => {
     state,
     parent: editorRef.value,
   });
+
+  // Reorganize search panel layout after DOM is ready
+  setTimeout(() => {
+    reorganizeSearchPanel();
+    setupSearchPanelObserver();
+  }, 100);
 });
+
+// Function to reorganize search panel into two rows
+function reorganizeSearchPanel() {
+  if (!editorView) return;
+
+  // Find search panel
+  const searchPanel = editorView.dom.querySelector('.cm-panel.cm-search');
+  if (!searchPanel) return;
+
+  // Check if already reorganized
+  if (searchPanel.querySelector('.cm-search-find-row')) return;
+
+  // Get all direct children
+  const children = Array.from(searchPanel.children);
+
+  // Separate Find and Replace controls
+  const findRow: HTMLElement[] = [];
+  const replaceRow: HTMLElement[] = [];
+
+  let findInput: HTMLInputElement | null = null;
+  let replaceInput: HTMLInputElement | null = null;
+
+  // First pass: identify the two input fields
+  children.forEach((child: HTMLElement) => {
+    if (child.tagName === 'INPUT' && (child as HTMLInputElement).type === 'text') {
+      if (!findInput) {
+        findInput = child as HTMLInputElement;
+      } else if (!replaceInput) {
+        replaceInput = child as HTMLInputElement;
+      }
+    }
+  });
+
+  // Second pass: assign elements to rows
+  children.forEach((child: HTMLElement) => {
+    const isInput = child.tagName === 'INPUT' && (child as HTMLInputElement).type === 'text';
+    const isButton = child.tagName === 'BUTTON';
+    const isLabel = child.tagName === 'LABEL';
+
+    // Replace-related elements
+    if (child === replaceInput) {
+      replaceRow.push(child);
+    } else if (isButton) {
+      const title = (child as HTMLButtonElement).title || '';
+      const text = child.textContent?.toLowerCase() || '';
+      // Replace buttons
+      if (title.includes('Replace') || text.includes('replace')) {
+        replaceRow.push(child);
+      } else {
+        // Navigation buttons (Previous, Next, All) go with Find
+        findRow.push(child);
+      }
+    } else if (isInput && child === findInput) {
+      findRow.push(child);
+    } else {
+      // Labels (Match Case, Regex, etc.) go with Find
+      findRow.push(child);
+    }
+  });
+
+  // Clear search panel
+  searchPanel.innerHTML = '';
+
+  // Create Find row
+  if (findRow.length > 0) {
+    const findRowDiv = document.createElement('div');
+    findRowDiv.className = 'cm-search-find-row';
+    findRowDiv.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;';
+    findRow.forEach(el => findRowDiv.appendChild(el));
+    searchPanel.appendChild(findRowDiv);
+  }
+
+  // Create Replace row (only if there's replace input)
+  if (replaceRow.length > 0 && replaceInput) {
+    const replaceRowDiv = document.createElement('div');
+    replaceRowDiv.className = 'cm-search-replace-row';
+    replaceRowDiv.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-top:6px;margin-top:2px;border-top:1px solid rgba(255,255,255,0.08);';
+    replaceRow.forEach(el => replaceRowDiv.appendChild(el));
+    searchPanel.appendChild(replaceRowDiv);
+  } else {
+    // No replace input, put all in one row
+    replaceRow.forEach(el => {
+      if (!findRow.includes(el)) {
+        findRow.push(el);
+      }
+    });
+  }
+}
+
+// Set up MutationObserver to watch for search panel being added/removed
+function setupSearchPanelObserver() {
+  if (!editorView) return;
+
+  const observer = new MutationObserver((mutations) => {
+    mutations.forEach((mutation) => {
+      mutation.addedNodes.forEach((node) => {
+        if (node.nodeType === Node.ELEMENT_NODE) {
+          const el = node as Element;
+          if (el.classList.contains('cm-panel') && el.classList.contains('cm-search')) {
+            setTimeout(() => reorganizeSearchPanel(), 10);
+          }
+        }
+      });
+    });
+  });
+
+  observer.observe(editorView.dom, {
+    childList: true,
+    subtree: true
+  });
+}
 
 onUnmounted(() => {
   if (editorView) {
@@ -222,6 +339,27 @@ defineExpose({
       searchCmd({ state: editorView.state, dispatch: editorView.dispatch });
     }
   },
+  goToLine(lineNumber: number) {
+    if (!editorView || lineNumber < 1) return;
+    const doc = editorView.state.doc;
+    if (lineNumber > doc.lines) return;
+
+    const line = doc.line(lineNumber);
+    editorView.dispatch({
+      selection: { anchor: line.from },
+      scrollIntoView: true,
+    });
+
+    // Flash the line for visibility
+    const lineBlock = editorView.lineBlockAt(line.from);
+    if (lineBlock) {
+      const { top } = editorView.coordsAtPos(line.from) || { top: 0 };
+      editorView.scrollDOM.scrollTo({
+        top: top - editorView.scrollDOM.clientHeight / 2,
+        behavior: 'smooth',
+      });
+    }
+  },
   getCursorPosition() {
     if (!editorView) return { line: 1, column: 1 };
     const pos = editorView.state.selection.main.head;
@@ -243,11 +381,20 @@ defineExpose({
   background: rgba(0, 0, 0, 0.3);
   border-radius: 12px;
   border: 1px solid rgba(255, 255, 255, 0.03);
+  position: relative;
 }
 
+/* Ensure search panel can be positioned sticky within the editor */
 .codemirror-editor {
   flex: 1;
-  overflow: hidden;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+/* CodeMirror internal scroller needs to flex properly */
+.codemirror-editor :deep(.cm-scroller) {
+  flex: 1;
 }
 
 .codemirror-editor :deep(.cm-fold-marker-open),
@@ -273,83 +420,244 @@ defineExpose({
 .codemirror-editor :deep(.cm-punctuation) { color: rgba(255, 255, 255, 0.6); }
 .codemirror-editor :deep(.cm-bracket) { color: #ffd700; }
 
-/* CodeMirror Search Panel Styling - Integrated with toolbar */
+/* === SEARCH PANEL - TWO ROW LAYOUT === */
 .codemirror-editor :deep(.cm-panel.cm-search) {
-  background: rgba(255, 255, 255, 0.02) !important;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-  padding: 10px 20px;
-  font-family: 'JetBrains Mono', 'Fira Code', monospace;
-  font-size: 12px;
+  background: #2d2d30 !important;
+  border-bottom: 1px solid #3e3e42;
+  padding: 8px 12px;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-size: 13px;
   display: flex;
-  align-items: center;
-  gap: 12px;
+  flex-direction: column;
+  gap: 8px;
+  position: sticky;
+  top: 0;
+  z-index: 200;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: auto;
 }
 
+/* Create two rows within search panel */
+.codemirror-editor :deep(.cm-panel.cm-search > *) {
+  display: flex !important;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.codemirror-editor :deep(.cm-panel.cm-search > div) {
+  width: 100%;
+}
+
+/* First row - Find inputs and navigation */
+.codemirror-editor :deep(.cm-panel.cm-search > div:first-child) {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  flex-wrap: wrap;
+}
+
+/* Second row - Replace inputs and buttons */
+.codemirror-editor :deep(.cm-panel.cm-search > div:nth-child(2)) {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  flex-wrap: wrap;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+/* Input fields */
 .codemirror-editor :deep(.cm-panel.cm-search input) {
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  border-radius: 6px;
-  padding: 6px 12px;
-  color: rgba(255, 255, 255, 0.9);
+  background: #3c3c3c;
+  border: 1px solid #5a5a5a;
+  border-radius: 3px;
+  padding: 2px 8px;
+  color: #cccccc;
   font-family: inherit;
-  font-size: 12px;
+  font-size: 13px;
   outline: none;
-  transition: all 0.2s ease;
-  min-width: 200px;
+  min-width: 100px;
+  height: 22px;
+  box-sizing: border-box;
 }
 
 .codemirror-editor :deep(.cm-panel.cm-search input:focus) {
-  border-color: rgba(99, 102, 241, 0.3);
-  background: rgba(255, 255, 255, 0.05);
+  border-color: #007acc;
+  color: #ffffff;
 }
 
+/* Buttons - UNIFORM SPACING */
 .codemirror-editor :deep(.cm-panel.cm-search button) {
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 6px;
-  padding: 5px 10px;
-  color: rgba(255, 255, 255, 0.6);
+  background: transparent;
+  border: none;
+  border-radius: 3px;
+  padding: 2px 8px;
+  color: #969696;
   font-family: inherit;
-  font-size: 11px;
+  font-size: 12px;
   cursor: pointer;
-  transition: all 0.2s ease;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  margin: 0 !important;
 }
 
 .codemirror-editor :deep(.cm-panel.cm-search button:hover) {
-  background: rgba(255, 255, 255, 0.08);
-  border-color: rgba(255, 255, 255, 0.12);
-  color: rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.1);
+  color: #cccccc;
 }
 
-.codemirror-editor :deep(.cm-panel.cm-search label) {
-  color: rgba(255, 255, 255, 0.5);
-  font-size: 11px;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin: 0;
-  cursor: pointer;
+/* Navigation buttons (Previous/Next/All) - slightly smaller padding */
+.codemirror-editor :deep(.cm-panel.cm-search button[title="Previous"]),
+.codemirror-editor :deep(.cm-panel.cm-search button[title="Next"]),
+.codemirror-editor :deep(.cm-panel.cm-search button[title="All"]) {
+  padding: 2px 6px !important;
 }
 
-.codemirror-editor :deep(.cm-panel.cm-search label input[type="checkbox"]) {
-  accent-color: #6366f1;
-  width: 14px;
-  height: 14px;
-}
-
+/* Close button */
 .codemirror-editor :deep(.cm-panel.cm-search [title="Close"]) {
-  margin-left: auto;
-  padding: 5px 8px;
+  padding: 2px 6px;
   font-size: 14px;
-  line-height: 1;
+  color: #969696;
+}
+.codemirror-editor :deep(.cm-panel.cm-search [title="Close"]:hover) {
+  color: #cccccc;
 }
 
-.codemirror-editor :deep(.cm-search-match) {
-  background: rgba(99, 102, 241, 0.3) !important;
-  border-radius: 2px;
+/* Checkbox labels - UNIFORM SPACING */
+.codemirror-editor :deep(.cm-panel.cm-search label),
+.codemirror-editor :deep(.cm-panels label),
+.codemirror-editor :deep(.cm-panels.cm-panels-top label) {
+  color: #969696;
+  font-size: 12px;
+  display: inline-flex !important;
+  align-items: center;
+  gap: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  cursor: pointer;
+  white-space: nowrap;
 }
 
-.codemirror-editor :deep(.cm-search-match.cm-search-match-selected) {
-  background: rgba(99, 102, 241, 0.5) !important;
+.codemirror-editor :deep(.cm-panel.cm-search label input[type="checkbox"]),
+.codemirror-editor :deep(.cm-panels label input[type="checkbox"]),
+.codemirror-editor :deep(.cm-panels.cm-panels-top label input[type="checkbox"]) {
+  accent-color: #007acc;
+  width: 14px !important;
+  height: 14px !important;
+  max-width: 14px !important;
+  min-width: 14px !important;
+  max-height: 14px !important;
+  min-height: 14px !important;
+  margin: 0 !important;
+  margin-right: 4px !important;
+  padding: 0 !important;
+  vertical-align: middle;
+  flex-shrink: 0;
+  box-sizing: border-box !important;
+  display: inline-block !important;
+}
+</style>
+
+<!-- Global styles for CodeMirror search panel - MUST be non-scoped to work! -->
+<style>
+/* BRUTAL FORCE - checkbox spacing fix */
+.cm-panels.cm-panels-top label input[type="checkbox"],
+.cm-panels-top label input[type="checkbox"],
+.cm-panel.cm-search label input[type="checkbox"],
+.cm-panels label input[type="checkbox"],
+label input[type="checkbox"] {
+  width: 14px !important;
+  height: 14px !important;
+  max-width: 14px !important;
+  min-width: 14px !important;
+  max-height: 14px !important;
+  min-height: 14px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  margin-right: 4px !important;
+  box-sizing: border-box !important;
+  flex-shrink: 0 !important;
+  display: inline-block !important;
+  vertical-align: middle !important;
+}
+
+.cm-panels.cm-panels-top label,
+.cm-panels-top label,
+.cm-panel.cm-search label,
+.cm-panels label,
+label {
+  gap: 0 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+}
+
+/* Button spacing fix - reduce gap between buttons */
+.cm-panels.cm-panels-top button,
+.cm-panels-top button,
+.cm-panel.cm-search button,
+.cm-panels button {
+  margin: 0 !important;
+  margin-left: 2px !important;
+  padding: 2px 6px !important;
+}
+
+/* Navigation buttons (Previous/Next/All) */
+.cm-panels.cm-panels-top button[title="Previous"],
+.cm-panels-top button[title="Previous"],
+.cm-panel.cm-search button[title="Previous"],
+.cm-panels button[title="Previous"],
+.cm-panels.cm-panels-top button[title="Next"],
+.cm-panels-top button[title="Next"],
+.cm-panel.cm-search button[title="Next"],
+.cm-panels button[title="Next"],
+.cm-panels.cm-panels-top button[title="All"],
+.cm-panels-top button[title="All"],
+.cm-panel.cm-search button[title="All"],
+.cm-panels button[title="All"] {
+  margin-left: 1px !important;
+}
+
+/* TWO ROW LAYOUT - Global */
+.cm-panel.cm-search,
+.cm-panels.cm-panels-top .cm-panel.cm-search {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: wrap !important;
+  gap: 8px 12px !important;
+  padding: 8px 12px !important;
+  align-items: flex-start !important;
+}
+
+/* Group Find controls - first 4 elements */
+.cm-panel.cm-search > :nth-child(-n+4):not([type="checkbox"]):not(label) {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+}
+
+/* Group Replace controls - elements after Find section */
+.cm-panel.cm-search > [type="text"]:nth-of-type(2),
+.cm-panel.cm-search > [type="text"]:nth-of-type(2) ~ button:not([title="Close"]) {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  order: 10 !important;
+}
+
+/* Replace input should be on second row */
+.cm-panel.cm-search > input[type="text"]:nth-of-type(2) {
+  order: 10 !important;
+  margin-top: 4px !important;
+}
+
+/* Replace buttons after second input */
+.cm-panel.cm-search > input[type="text"]:nth-of-type(2) ~ button {
+  order: 10 !important;
+  margin-top: 4px !important;
 }
 </style>

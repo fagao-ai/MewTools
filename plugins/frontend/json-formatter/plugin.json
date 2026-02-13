@@ -3,7 +3,7 @@
   "name": "JSON Formatter",
   "version": "1.0.0",
   "author": "MewTools",
-  "description": "Format, validate and minify JSON",
+  "description": "JSON formatter with search, replace, and regex support",
   "type": "frontend",
   "entry": {
     "frontend": "index.ts",
@@ -14,7 +14,11 @@
       "json",
       "format",
       "validate",
-      "minify"
+      "minify",
+      "search",
+      "replace",
+      "regex",
+      "find"
     ],
     "autoload": true
   },

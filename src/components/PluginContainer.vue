@@ -1,5 +1,5 @@
 <template>
-  <div class="plugin-container">
+  <div class="plugin-container" @keydown="handleKeyDown" tabindex="0">
     <div class="plugin-header">
       <div class="plugin-title">{{ pluginId }}</div>
       <button class="close-button" @click="$emit('close')" title="Close (Esc)">
@@ -47,9 +47,29 @@ const props = withDefaults(defineProps<Props>(), {
 // Create plugin context
 const pluginContext = computed(() => createPluginContext(props.pluginId, props.query));
 
-defineEmits<{
+const emit = defineEmits<{
   close: [];
 }>();
+
+/**
+ * Handle keyboard events - pass through plugin keyboard handlers
+ */
+function handleKeyDown(event: KeyboardEvent) {
+  if (!pluginContext.value?.keyboard) {
+    return;
+  }
+
+  // Let keyboard manager process the event
+  const consumed = pluginContext.value.keyboard.processEvent(event);
+
+  // If event was consumed, don't emit close
+  if (consumed) {
+    return;
+  }
+
+  // If ESC was not consumed and no handler returned closePlugin,
+  // allow default behavior (QuickLauncher will handle it)
+}
 </script>
 
 <style scoped>
@@ -59,6 +79,11 @@ defineEmits<{
   width: 100%;
   height: 100%;
   background: var(--bg-color, #ffffff);
+  outline: none;
+}
+
+.plugin-container:focus {
+  outline: none;
 }
 
 .plugin-header {

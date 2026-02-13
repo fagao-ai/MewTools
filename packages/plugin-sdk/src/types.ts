@@ -97,6 +97,7 @@ export interface PluginContext {
   clipboard: ClipboardManager;
   plugins: PluginRegistry;
   utils: PluginUtils;
+  keyboard: KeyboardManager;
 }
 
 /**
@@ -192,6 +193,77 @@ export interface PluginUtils {
 
   hash(input: string, algorithm?: 'md5' | 'sha1' | 'sha256'): Promise<string>;
   uuid(): string;
+}
+
+/**
+ * Keyboard action types returned by keyboard handlers
+ */
+export type KeyboardAction = 'consume' | 'closePlugin' | 'continue';
+
+/**
+ * Keyboard handler with priority
+ */
+export interface KeyboardHandler {
+  /**
+   * Higher priority handlers are called first
+   */
+  priority: number;
+  /**
+   * Handler function that processes keyboard events
+   */
+  handle: (event: KeyboardEvent) => KeyboardAction;
+}
+
+/**
+ * Keyboard manager for handling keyboard events in plugins
+ */
+export interface KeyboardManager {
+  /**
+   * Process a keyboard event through all registered handlers
+   * @param event - The keyboard event to process
+   * @returns true if event was consumed and should not propagate further
+   */
+  processEvent(event: KeyboardEvent): boolean;
+
+  /**
+   * Register a keyboard event handler with simplified API
+   * @param handler - Function that processes keyboard events
+   * @param priority - Higher values are called first (default: 0)
+   * @returns Unregister function
+   *
+   * @example
+   * ```typescript
+   * const unregister = context.keyboard.onKeyboard((event) => {
+   *   if (event.key === 'Escape' && isModalOpen) {
+   *     closeModal();
+   *     return 'consume'; // Event handled, don't close plugin
+   *   }
+   *   return 'closePlugin'; // Allow plugin to close
+   * }, 100);
+   *
+   * // Later, unregister the handler
+   * unregister();
+   * ```
+   */
+  onKeyboard(
+    handler: (event: KeyboardEvent) => KeyboardAction,
+    priority?: number
+  ): () => void;
+
+  /**
+   * Register a keyboard handler with full options
+   */
+  register(handler: KeyboardHandler): void;
+
+  /**
+   * Unregister a keyboard handler
+   */
+  unregister(handler: KeyboardHandler): void;
+
+  /**
+   * Clear all registered handlers
+   */
+  clear(): void;
 }
 
 /**

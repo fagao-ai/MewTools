@@ -5,6 +5,7 @@ import type {
   UIController,
   ClipboardManager,
   PluginRegistry as IPluginRegistry,
+  KeyboardManager,
 } from '../types/plugin';
 import { invoke } from '@tauri-apps/api/core';
 import { pluginRegistry } from './plugin-registry';
@@ -24,6 +25,7 @@ export function createPluginContext(pluginId: string, query?: string): PluginCon
     clipboard: createClipboardManager(),
     plugins: createPluginRegistryProxy(),
     utils: pluginUtils,
+    keyboard: createKeyboardManager(),
   };
 }
 
@@ -274,6 +276,108 @@ function createPluginRegistryProxy(): IPluginRegistry {
           }`
         );
       }
+    },
+  };
+}
+
+/**
+ * Keyboard handler type
+ */
+interface KeyboardHandler {
+  priority: number;
+  handle: (event: KeyboardEvent) => 'consume' | 'closePlugin' | 'continue';
+}
+
+/**
+ * Create a keyboard manager for plugins
+ */
+function createKeyboardManager(): KeyboardManager {
+  const handlers: KeyboardHandler[] = [];
+
+  return {
+    /**
+     * Process a keyboard event through all registered handlers
+     * Returns true if event was consumed (should not propagate)
+     */
+    processEvent(event: KeyboardEvent): boolean {
+      // Sort handlers by priority (highest first)
+      const sortedHandlers = [...handlers].sort((a, b) => b.priority - a.priority);
+
+      for (const handler of sortedHandlers) {
+        try {
+          const action = handler.handle(event);
+
+          switch (action) {
+            case 'consume':
+              // Handler consumed the event, stop propagation
+              event.preventDefault();
+              event.stopPropagation();
+              return true;
+
+            case 'closePlugin':
+              // Handler wants to close the plugin
+              return false;
+
+            case 'continue':
+              // Continue to next handler
+              continue;
+          }
+        } catch (error) {
+          console.error('[KeyboardManager] Handler error:', error);
+          // Continue to next handler on error
+        }
+      }
+
+      // No handler consumed the event
+      return false;
+    },
+
+    /**
+     * Register a keyboard event handler
+     * @returns unregister function
+     */
+    onKeyboard(
+      handler: (event: KeyboardEvent) => 'consume' | 'closePlugin' | 'continue',
+      priority: number = 0
+    ): () => void {
+      const handlerObj: KeyboardHandler = {
+        priority,
+        handle: handler,
+      };
+
+      handlers.push(handlerObj);
+
+      // Return unregister function
+      return () => {
+        const index = handlers.indexOf(handlerObj);
+        if (index !== -1) {
+          handlers.splice(index, 1);
+        }
+      };
+    },
+
+    /**
+     * Register a keyboard handler with full options
+     */
+    register(handler: KeyboardHandler): void {
+      handlers.push(handler);
+    },
+
+    /**
+     * Unregister a keyboard handler
+     */
+    unregister(handler: KeyboardHandler): void {
+      const index = handlers.indexOf(handler);
+      if (index !== -1) {
+        handlers.splice(index, 1);
+      }
+    },
+
+    /**
+     * Clear all handlers
+     */
+    clear(): void {
+      handlers.length = 0;
     },
   };
 }

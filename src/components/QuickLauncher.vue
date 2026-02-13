@@ -177,9 +177,20 @@ function handleKeyDown(event: KeyboardEvent) {
   // If plugin is active, only handle Escape
   if (activePlugin.value) {
     if (event.key === 'Escape') {
+      // Check if plugin already handled this event
+      if (event.defaultPrevented) {
+        return;
+      }
       event.preventDefault();
       deactivatePlugin();
     }
+    return;
+  }
+
+  // Block Ctrl+F in plugin list view (no search needed here)
+  if ((event.ctrlKey || event.metaKey) && event.key === 'f') {
+    event.preventDefault();
+    event.stopPropagation();
     return;
   }
 
@@ -364,7 +375,14 @@ onMounted(() => {
   window.addEventListener('plugin-disabled', handlePluginChange);
 
   // Listen for window blur (lose focus) to auto-hide
+  // Disable auto-hide in dev mode to allow DevTools (F12)
   const unlisten = appWindow.onFocusChanged(({ payload: focused }) => {
+    // Skip auto-hide in dev mode
+    if (import.meta.env.DEV) {
+      console.log('[QuickLauncher] Dev mode detected, auto-hide disabled');
+      return;
+    }
+
     if (!focused && visible.value && allowAutoHide.value) {
       console.log('[QuickLauncher] Window lost focus and auto-hide enabled, hiding...');
       hide();
