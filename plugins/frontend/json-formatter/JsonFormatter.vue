@@ -1,5 +1,5 @@
 <template>
-  <div class="json-ide" tabindex="0" @keydown="handleKeyDown">
+  <div class="json-ide" tabindex="0" @keydown.capture="handleKeyDown">
     <div class="editor-wrapper">
       <!-- Floating toolbar -->
       <div class="floating-toolbar">
@@ -61,7 +61,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, watch } from 'vue';
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import JsonCodeEditor from './components/JsonCodeEditor.vue';
 import { useJsonParser } from './composables/useJsonParser';
 
@@ -173,6 +173,9 @@ function handleKeyDown(event: KeyboardEvent) {
   }
 }
 
+// Store event handler reference for cleanup
+let preventBrowserFindHandler: ((e: KeyboardEvent) => void) | null = null;
+
 // Initialize with sample JSON
 onMounted(() => {
   jsonContent.value = `{
@@ -190,6 +193,49 @@ onMounted(() => {
 }`;
 
   characterCount.value = jsonContent.value.length;
+
+  // Prevent browser's default Ctrl+F behavior globally for this plugin
+  preventBrowserFindHandler = (e: KeyboardEvent) => {
+    // Ctrl+F - Open search panel and focus Find input
+    if ((e.ctrlKey || e.metaKey) && e.key === 'f') {
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+
+      // Open search panel first
+      editorRef.value?.openSearchPanel?.();
+
+      // Focus Find input using precise selector
+      const focusFindInput = () => {
+        const searchPanel = document.querySelector('.cm-panel.cm-search');
+        if (searchPanel) {
+          // Find input by name attribute (most reliable)
+          const findInput = searchPanel.querySelector('input[name="search"]') as HTMLInputElement;
+          if (findInput) {
+            findInput.focus();
+            findInput.select();
+            return true;
+          }
+        }
+        return false;
+      };
+
+      // Try at multiple intervals
+      setTimeout(() => focusFindInput(), 50);
+      setTimeout(() => focusFindInput(), 100);
+      setTimeout(() => focusFindInput(), 200);
+    }
+  };
+
+  document.addEventListener('keydown', preventBrowserFindHandler, true);
+});
+
+onUnmounted(() => {
+  // Cleanup event listener - useCapture must match addEventListener
+  if (preventBrowserFindHandler) {
+    document.removeEventListener('keydown', preventBrowserFindHandler, true);
+    preventBrowserFindHandler = null;
+  }
 });
 
 // Handle query from plugin activation

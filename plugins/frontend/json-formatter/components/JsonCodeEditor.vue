@@ -12,7 +12,7 @@ import { defaultHighlightStyle, syntaxHighlighting, indentOnInput, bracketMatchi
 import { json } from '@codemirror/lang-json';
 import { oneDark } from '@codemirror/theme-one-dark';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
-import { search, searchKeymap, highlightSelectionMatches } from '@codemirror/search';
+import { search, searchKeymap, highlightSelectionMatches, openSearchPanel } from '@codemirror/search';
 
 interface Props {
   modelValue: string;
@@ -127,6 +127,16 @@ function createEditorExtensions(): Extension[] {
     // History and keymaps
     history(),
     keymap.of([
+      // Custom Ctrl+F / Cmd+F to open search panel
+      {
+        key: 'Ctrl-f',
+        mac: 'Cmd-f',
+        run: (view: EditorView) => {
+          openSearchPanel(view);
+          return true;
+        },
+        preventDefault: true,
+      },
       indentWithTab,
       ...defaultKeymap,
       ...searchKeymap,
@@ -178,11 +188,23 @@ onMounted(() => {
     parent: editorRef.value,
   });
 
+  // Auto-focus the editor
+  setTimeout(() => {
+    editorView?.focus();
+  }, 50);
+
   // Reorganize search panel layout after DOM is ready
   setTimeout(() => {
     reorganizeSearchPanel();
     setupSearchPanelObserver();
   }, 100);
+});
+
+onUnmounted(() => {
+  if (editorView) {
+    editorView.destroy();
+    editorView = null;
+  }
 });
 
 // Function to reorganize search panel into two rows
@@ -296,13 +318,6 @@ function setupSearchPanelObserver() {
   });
 }
 
-onUnmounted(() => {
-  if (editorView) {
-    editorView.destroy();
-    editorView = null;
-  }
-});
-
 // Watch for external value changes
 watch(() => props.modelValue, (newValue) => {
   if (!editorView) return;
@@ -339,6 +354,40 @@ defineExpose({
       searchCmd({ state: editorView.state, dispatch: editorView.dispatch });
     }
   },
+  openSearchPanel() {
+    if (!editorView) return;
+    openSearchPanel(editorView);
+
+    // Focus the Find input field - need to wait for reorganization to complete
+    const focusInput = () => {
+      // Look for input in Find row first
+      let findInput = editorView?.dom.querySelector('.cm-search-find-row input[type="text"]') as HTMLInputElement;
+      if (!findInput) {
+        // Fallback to any text input in search panel
+        findInput = editorView?.dom.querySelector('.cm-panel.cm-search input[type="text"]') as HTMLInputElement;
+      }
+      if (findInput) {
+        findInput.focus();
+        findInput.select();
+        return true;
+      }
+      return false;
+    };
+
+    // Try multiple times with increasing delays
+    setTimeout(() => focusInput(), 50);
+    setTimeout(() => focusInput(), 150);
+    setTimeout(() => focusInput(), 300);
+  },
+  closeSearchPanel() {
+    if (!editorView) return;
+    const searchPanel = editorView.dom.querySelector('.cm-panel.cm-search');
+    if (searchPanel) {
+      searchPanel.remove();
+    }
+    // Refocus the editor
+    editorView.focus();
+  },
   goToLine(lineNumber: number) {
     if (!editorView || lineNumber < 1) return;
     const doc = editorView.state.doc;
@@ -368,6 +417,10 @@ defineExpose({
       line: line.number,
       column: pos - line.from + 1
     };
+  },
+  focus() {
+    if (!editorView) return;
+    editorView.focus();
   }
 });
 </script>
