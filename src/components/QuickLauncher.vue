@@ -21,24 +21,38 @@
             </button>
           </div>
 
-          <!-- Section header -->
-          <div v-if="filteredPlugins.length > 0" class="section-header">
-            SUGGESTIONS
-          </div>
+          <!-- Plugins Section -->
+          <template v-if="filteredPlugins.length > 0">
+            <div class="section-header">PLUGINS</div>
+            <div ref="pluginListRef" class="plugin-list">
+              <PluginCard
+                v-for="(plugin, index) in filteredPlugins"
+                :key="plugin.manifest.id"
+                :ref="el => { if (el) pluginCardRefs[index] = el }"
+                :plugin="plugin.manifest"
+                :selected="index === selectedIndex"
+                @click="selectPlugin(index)"
+              />
+            </div>
+          </template>
 
-          <div v-if="filteredPlugins.length > 0" ref="pluginListRef" class="plugin-list">
-            <PluginCard
-              v-for="(plugin, index) in filteredPlugins"
-              :key="plugin.manifest.id"
-              :ref="el => { if (el) pluginCardRefs[index] = el }"
-              :plugin="plugin.manifest"
-              :selected="index === selectedIndex"
-              @click="selectPlugin(index)"
-            />
-          </div>
+          <!-- Apps Section -->
+          <template v-if="filteredApps.length > 0">
+            <div class="section-header">APPLICATIONS</div>
+            <div class="plugin-list">
+              <AppCard
+                v-for="(app, index) in filteredApps"
+                :key="'app-' + app.id"
+                :app="app"
+                :selected="selectedIndex === filteredPlugins.length + index"
+                @click="selectItem(filteredPlugins.length + index)"
+              />
+            </div>
+          </template>
 
-          <div v-else class="no-results">
-            <p>No plugins found</p>
+          <!-- No results -->
+          <div v-if="filteredPlugins.length === 0 && filteredApps.length === 0" class="no-results">
+            <p>No results found</p>
           </div>
 
           <!-- Footer -->
@@ -76,10 +90,13 @@ import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import Dialog from 'primevue/dialog';
 import { getCurrentWindow, LogicalSize } from '@tauri-apps/api/window';
 import type { LoadedPlugin, PluginManifest } from '../types/plugin';
+import type { Application } from '../types/app';
 import { pluginRegistry } from '../core/plugin-registry';
 import { pluginLoader } from '../core/plugin-loader';
+import { appService } from '../core/app-service';
 import PluginSearchBar from './PluginSearchBar.vue';
 import PluginCard from './PluginCard.vue';
+import AppCard from './AppCard.vue';
 import PluginContainer from './PluginContainer.vue';
 import PluginManager from './PluginManager.vue';
 import LauncherFooter from './LauncherFooter.vue';
@@ -92,12 +109,15 @@ const selectedIndex = ref(0);
 const activePlugin = ref<LoadedPlugin | null>(null);
 const managerVisible = ref(false);
 const availablePlugins = ref<PluginManifest[]>([]);
+const availableApps = ref<Application[]>([]);
+const isLoadingApps = ref(false);
+const appError = ref<string | null>(null);
 const allowAutoHide = ref(true); // Controls auto-hide on focus loss
 const pluginListRef = ref<HTMLElement | null>(null);
 const pluginCardRefs = ref<any[]>([]);
 
 const placeholder = computed(() => {
-  return 'Search plugins...';
+  return 'Search plugins and apps...';
 });
 
 const filteredPlugins = computed(() => {
@@ -142,8 +162,29 @@ const filteredPlugins = computed(() => {
   });
 });
 
-// Reset selected index when filtered plugins change
-watch(filteredPlugins, () => {
+const filteredApps = computed(() => {
+  if (!query.value) {
+    // Show top 5 apps when no query
+    return availableApps.value.slice(0, 5);
+  }
+
+  const lowerQuery = query.value.toLowerCase();
+  return availableApps.value.filter(app => {
+    // Match name, display_name, description, or keywords
+    return app.name.toLowerCase().includes(lowerQuery) ||
+           app.display_name.toLowerCase().includes(lowerQuery) ||
+           app.description?.toLowerCase().includes(lowerQuery) ||
+           app.keywords.some(k => k.toLowerCase().includes(lowerQuery));
+  });
+});
+
+// Total items for unified navigation
+const totalItems = computed(() => {
+  return filteredPlugins.value.length + filteredApps.value.length;
+});
+
+// Reset selected index when filtered plugins or apps change
+watch([filteredPlugins, filteredApps], () => {
   selectedIndex.value = 0;
   pluginCardRefs.value = []; // Clear refs when plugins change
 });
@@ -194,11 +235,11 @@ function handleKeyDown(event: KeyboardEvent) {
     return;
   }
 
-  // Handle navigation keys when in plugin list
+  // Handle navigation keys when in plugin/app list
   switch (event.key) {
     case 'ArrowDown':
       event.preventDefault();
-      if (selectedIndex.value < filteredPlugins.value.length - 1) {
+      if (selectedIndex.value < totalItems.value - 1) {
         selectedIndex.value++;
       }
       break;
@@ -212,9 +253,7 @@ function handleKeyDown(event: KeyboardEvent) {
 
     case 'Enter':
       event.preventDefault();
-      if (filteredPlugins.value.length > 0) {
-        selectPlugin(selectedIndex.value);
-      }
+      selectItem(selectedIndex.value);
       break;
 
     case 'Escape':
@@ -261,6 +300,37 @@ async function selectPlugin(index: number) {
   // Call onActivate hook
   if (loadedPlugin.api.onActivate) {
     await loadedPlugin.api.onActivate(query.value);
+  }
+}
+
+function selectItem(index: number) {
+  selectedIndex.value = index;
+
+  const pluginCount = filteredPlugins.value.length;
+  if (index < pluginCount) {
+    // Select plugin
+    selectPlugin(index);
+  } else {
+    // Select app
+    const appIndex = index - pluginCount;
+    const app = filteredApps.value[appIndex];
+    if (app) {
+      launchApp(app);
+    }
+  }
+}
+
+async function launchApp(app: Application) {
+  console.log('[QuickLauncher] Launching app:', app.name);
+
+  const success = await appService.launchApp(app.id);
+
+  if (success) {
+    // Hide launcher after successful launch
+    hide();
+  } else {
+    // Show error notification (optional)
+    console.error('[QuickLauncher] Failed to launch app:', app.name);
   }
 }
 
@@ -396,6 +466,7 @@ onMounted(() => {
 
   // Initialize plugins
   initializePlugins();
+  initializeApps();
 });
 
 onUnmounted(() => {
@@ -439,6 +510,23 @@ async function initializePlugins() {
     }
   } catch (error) {
     console.error('[QuickLauncher] Failed to initialize plugins:', error);
+  }
+}
+
+async function initializeApps() {
+  if (isLoadingApps.value) return;
+  isLoadingApps.value = true;
+  appError.value = null;
+
+  try {
+    const apps = await appService.discoverApps();
+    console.log(`[QuickLauncher] Found ${apps.length} applications`);
+    availableApps.value = apps;
+  } catch (error) {
+    console.error('[QuickLauncher] Failed to initialize apps:', error);
+    appError.value = 'Failed to load applications';
+  } finally {
+    isLoadingApps.value = false;
   }
 }
 

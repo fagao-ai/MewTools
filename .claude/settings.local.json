@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git checkout:*)",
+      "Bash(ls:*)",
+      "Bash(pnpm exec tauri:*)",
+      "Bash(npx:*)"
+    ]
+  }
+}

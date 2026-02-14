@@ -80,7 +80,7 @@ impl SidecarManager {
         let process_arc = self.get_or_spawn_process(plugin_id).await?;
 
         // Generate request and setup response channel
-        let (req_id, rx, request_json) = {
+        let (_req_id, rx, request_json) = {
             let mut process = process_arc.lock().await;
 
             // Generate request ID

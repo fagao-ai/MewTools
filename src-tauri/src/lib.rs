@@ -1,12 +1,15 @@
 mod plugin_system;
 mod plugins;
 mod commands;
+mod app_launcher;
 
 use std::fs;
 use std::sync::Mutex;
 use mewtools_core::{PluginLoader, PluginPackager, PluginInstaller};
 use plugin_system::SidecarManager;
 use commands::*;
+use app_launcher::{AppDiscovery, AppCache};
+use commands::AppDiscoveryState;
 use tauri::Manager;
 use tauri_plugin_global_shortcut::GlobalShortcutExt;
 
@@ -25,6 +28,7 @@ pub fn run() {
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
+            println!("Tauri setup started");
             // Get app data directory
             let app_data_dir = app.path().app_data_dir()
                 .expect("Failed to get app data directory");
@@ -114,11 +118,33 @@ pub fn run() {
             // Initialize plugin packager
             let packager = PluginPackager::new(plugins_dir.clone());
 
+            // Initialize app launcher discovery and cache
+            let app_cache_dir = app_data_dir.join("app-cache");
+            fs::create_dir_all(&app_cache_dir)
+                .expect("Failed to create app cache directory");
+
+            // Icons cache directory in app data dir
+            let icons_cache_dir = app_data_dir.join("app_icons");
+            fs::create_dir_all(&icons_cache_dir)
+                .expect("Failed to create app icons cache directory");
+
+            let app_discovery = AppDiscovery::default();
+            let app_cache = AppCache::new(app_cache_dir)
+                .expect("Failed to initialize app cache");
+
+            let app_discovery_state = AppDiscoveryState {
+                discovery: Mutex::new(app_discovery),
+                cache: Mutex::new(app_cache.clone()),
+                icons_cache_dir: icons_cache_dir.clone(),
+            };
+
             // Store in app state
             app.manage(loader);
             app.manage(sidecar_manager);
             app.manage(packager);
             app.manage(Mutex::new(installer));
+            app.manage(Mutex::new(app_cache));  // Add cache separately
+            app.manage(app_discovery_state);
 
             // Get main window and ensure it's hidden initially
             if let Some(window) = app.get_webview_window("main") {
@@ -170,6 +196,7 @@ pub fn run() {
             })?;
 
             println!("Global shortcut registered: Option+Space (Mac) or Alt+Space (Windows/Linux)");
+            println!("Tauri setup completed");
 
             Ok(())
         })
@@ -190,6 +217,12 @@ pub fn run() {
             plugin_enable,
             plugin_disable,
             plugin_list_installed,
+            // App launcher commands
+            app_discover,
+            app_launch,
+            app_refresh_cache,
+            app_search,
+            app_get_icon,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
