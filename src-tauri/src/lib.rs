@@ -2,6 +2,7 @@ mod plugin_system;
 mod plugins;
 mod commands;
 mod app_launcher;
+mod tray;
 
 use std::fs;
 use std::sync::Mutex;
@@ -196,6 +197,13 @@ pub fn run() {
             })?;
 
             println!("Global shortcut registered: Option+Space (Mac) or Alt+Space (Windows/Linux)");
+
+            // Create system tray
+            match tray::create_tray(&app.handle()) {
+                Ok(_) => println!("System tray created successfully"),
+                Err(e) => eprintln!("Failed to create system tray: {}", e),
+            }
+
             println!("Tauri setup completed");
 
             Ok(())
@@ -223,6 +231,8 @@ pub fn run() {
             app_refresh_cache,
             app_search,
             app_get_icon,
+            // Tray commands
+            exit_app,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
