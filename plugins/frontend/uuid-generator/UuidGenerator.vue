@@ -1,35 +1,46 @@
 <template>
   <div class="uuid-generator">
-    <div class="header">
+    <!-- Hero Section -->
+    <div class="uuid-hero">
+      <div class="hero-icon">🔑</div>
       <h2>UUID Generator</h2>
-      <p class="subtitle">Generate unique identifiers (UUID v4)</p>
+      <p>Generate unique identifiers (v4)</p>
     </div>
 
-    <div class="options">
-      <label class="option">
-        <input v-model="uppercase" type="checkbox" />
-        <span>Uppercase</span>
-      </label>
-      <label class="option">
-        <input v-model="noDashes" type="checkbox" />
-        <span>No dashes</span>
-      </label>
-      <label class="number-input">
-        <span>Quantity:</span>
-        <input v-model.number="quantity" type="number" min="1" max="100" />
-      </label>
+    <!-- Options Card -->
+    <div class="options-card card">
+      <div class="card-label">Options</div>
+      <div class="options-grid">
+        <label class="option">
+          <input v-model="uppercase" type="checkbox" />
+          <span>Uppercase</span>
+        </label>
+        <label class="option">
+          <input v-model="noDashes" type="checkbox" />
+          <span>No dashes</span>
+        </label>
+        <label class="number-input">
+          <span>Quantity:</span>
+          <input v-model.number="quantity" type="number" min="1" max="100" />
+        </label>
+      </div>
     </div>
 
+    <!-- Action Button -->
     <div class="actions">
-      <button @click="generate" class="btn btn-primary">
+      <button @click="generate" class="btn-generate">
+        <span class="btn-icon">⚡</span>
         Generate {{ quantity > 1 ? `${quantity} UUIDs` : 'UUID' }}
       </button>
     </div>
 
+    <!-- UUID List -->
     <div v-if="uuids.length > 0" class="output">
       <div class="output-header">
         <span>Generated UUIDs</span>
-        <button @click="copyAll" class="btn-small">Copy All</button>
+        <button @click="copyAll" class="btn-small">
+          <span class="btn-icon">📋</span> Copy All
+        </button>
       </div>
       <div class="uuid-list">
         <div
@@ -39,7 +50,10 @@
           @click="copy(uuid)"
         >
           <span class="uuid-text">{{ formatUuid(uuid) }}</span>
-          <span class="copy-icon">📋</span>
+          <svg class="copy-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="9" y="9" width="13" height="13" rx="2" stroke="currentColor" stroke-width="2"/>
+            <path d="M5 15H4C2.89543 15 2 14.1046 2 13V4C2 2.89543 2.89543 2 4 2H12C13.1046 2 14 2.89543 14 4V5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
         </div>
       </div>
     </div>
@@ -121,53 +135,90 @@ generate();
 
 <style scoped>
 .uuid-generator {
-  padding: 20px;
+  padding: 16px;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 16px;
+  height: 100%;
+  overflow-y: auto;
 }
 
-.header {
+/* Hero Section */
+.uuid-hero {
   text-align: center;
+  padding: 16px 16px 12px;
+  margin-bottom: 4px;
 }
 
-.header h2 {
+.hero-icon {
+  font-size: 38px;
+  margin-bottom: 10px;
+  display: inline-block;
+  filter: drop-shadow(0 0 20px rgba(34, 211, 238, 0.4));
+}
+
+.uuid-hero h2 {
   font-size: 20px;
-  font-weight: 600;
-  margin: 0 0 4px 0;
+  font-weight: 700;
   color: white;
+  margin: 0 0 4px 0;
+  letter-spacing: -0.02em;
 }
 
-.subtitle {
+.uuid-hero p {
   font-size: 13px;
-  color: #A0A0A0;
+  color: rgba(165, 180, 252, 0.7);
   margin: 0;
 }
 
-.options {
-  display: flex;
-  gap: 20px;
-  align-items: center;
-  justify-content: center;
-  padding: 12px;
-  background: rgba(18, 18, 18, 0.75);
-  backdrop-filter: blur(16px);
+/* Card Styles */
+.card {
+  background: rgba(30, 27, 75, 0.6);
+  backdrop-filter: blur(20px);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 16px;
+  padding: 16px;
+  box-shadow:
+    0 4px 16px rgba(0, 0, 0, 0.3),
+    0 0 20px rgba(34, 211, 238, 0.1);
+}
+
+/* Card Label */
+.card-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: rgba(165, 180, 252, 0.6);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  margin-bottom: 12px;
+}
+
+/* Options Card */
+.options-grid {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
 }
 
 .option {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   cursor: pointer;
   font-size: 14px;
+  color: rgba(255, 255, 255, 0.9);
+  transition: all 180ms ease;
+}
+
+.option:hover {
   color: white;
 }
 
 .option input[type="checkbox"] {
   cursor: pointer;
-  accent-color: #3B82F6;
+  accent-color: #8B5CF6;
 }
 
 .number-input {
@@ -175,99 +226,125 @@ generate();
   align-items: center;
   gap: 8px;
   font-size: 14px;
-  color: white;
+  color: rgba(255, 255, 255, 0.9);
 }
 
 .number-input input {
   width: 60px;
-  padding: 6px 8px;
-  background: rgba(10, 10, 10, 0.75);
+  padding: 8px 10px;
+  background: rgba(17, 24, 39, 0.7);
   backdrop-filter: blur(16px);
   border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 12px;
+  border-radius: 10px;
   font-size: 14px;
   color: white;
-  transition: all 200ms;
+  transition: all 180ms ease;
 }
 
 .number-input input:focus {
   outline: none;
-  border-color: #3B82F6;
-  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.5);
+  border-color: rgba(34, 211, 238, 0.4);
+  box-shadow: 0 0 20px rgba(34, 211, 238, 0.2);
 }
 
+/* Actions */
 .actions {
   display: flex;
   justify-content: center;
 }
 
-.btn {
-  padding: 10px 24px;
-  background: rgba(18, 18, 18, 0.75);
-  backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 16px;
+.btn-generate {
+  padding: 14px 32px;
+  background: linear-gradient(135deg, #22D3EE, #8B5CF6);
+  border: none;
+  border-radius: 14px;
   color: white;
   cursor: pointer;
-  font-size: 14px;
-  font-weight: 500;
-  transition: all 200ms;
+  font-size: 15px;
+  font-weight: 700;
+  transition: all 180ms ease;
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-shadow: 0 0 25px rgba(34, 211, 238, 0.3);
 }
 
-.btn:hover {
-  background: rgba(30, 30, 30, 0.85);
-  border-color: rgba(255, 255, 255, 0.15);
+.btn-generate::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.15), transparent);
+  opacity: 0;
+  transition: opacity 180ms ease;
 }
 
-.btn-primary {
-  background: linear-gradient(to right, #3B82F6, #2563EB);
-  border-color: transparent;
-  box-shadow: 0 0 20px rgba(59, 130, 246, 0.3);
+.btn-generate:hover {
+  background: linear-gradient(135deg, #67E8F9, #A78BFA);
+  box-shadow: 0 0 35px rgba(139, 92, 246, 0.4);
+  transform: translateY(-1px);
 }
 
-.btn-primary:hover {
-  background: linear-gradient(to right, #60A5FA, #3B82F6);
-  box-shadow: 0 0 30px rgba(59, 130, 246, 0.5);
+.btn-generate:hover::before {
+  opacity: 1;
 }
 
-.btn-small {
-  padding: 6px 12px;
-  background: rgba(18, 18, 18, 0.75);
-  backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 12px;
-  color: white;
-  cursor: pointer;
-  font-size: 12px;
-  transition: all 200ms;
+.btn-generate:active {
+  transform: translateY(0) scale(0.98);
 }
 
-.btn-small:hover {
-  background: rgba(30, 30, 30, 0.85);
-  border-color: rgba(255, 255, 255, 0.15);
+.btn-icon {
+  font-size: 16px;
 }
 
+/* Output */
 .output {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  flex: 1;
+  min-height: 0;
 }
 
 .output-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: rgba(165, 180, 252, 0.6);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+.btn-small {
+  padding: 6px 14px;
+  background: rgba(30, 27, 75, 0.6);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  color: white;
+  cursor: pointer;
   font-size: 12px;
   font-weight: 600;
-  color: #A0A0A0;
-  text-transform: uppercase;
+  transition: all 180ms ease;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.btn-small:hover {
+  background: rgba(42, 38, 119, 0.7);
+  border-color: rgba(34, 211, 238, 0.3);
+  box-shadow: 0 0 15px rgba(34, 211, 238, 0.15);
 }
 
 .uuid-list {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-height: 200px;
+  flex: 1;
   overflow-y: auto;
 }
 
@@ -275,21 +352,37 @@ generate();
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 10px 12px;
-  background: rgba(18, 18, 18, 0.75);
+  padding: 10px 14px;
+  background: rgba(30, 27, 75, 0.5);
   backdrop-filter: blur(16px);
   border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 16px;
+  border-radius: 12px;
   cursor: pointer;
-  transition: all 200ms;
+  transition: all 180ms ease;
   font-family: 'JetBrains Mono', 'Courier New', monospace;
   font-size: 13px;
   color: white;
+  position: relative;
+  overflow: hidden;
+}
+
+.uuid-item::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, rgba(34, 211, 238, 0.1), transparent);
+  opacity: 0;
+  transition: opacity 180ms ease;
 }
 
 .uuid-item:hover {
-  background: rgba(30, 30, 30, 0.85);
-  border-color: rgba(255, 255, 255, 0.15);
+  background: rgba(42, 38, 119, 0.6);
+  border-color: rgba(34, 211, 238, 0.25);
+  box-shadow: 0 0 20px rgba(34, 211, 238, 0.15);
+}
+
+.uuid-item:hover::before {
+  opacity: 1;
 }
 
 .uuid-text {
@@ -298,27 +391,37 @@ generate();
 }
 
 .copy-icon {
+  width: 16px;
+  height: 16px;
+  color: rgba(165, 180, 252, 0.5);
   opacity: 0;
-  transition: opacity 200ms;
+  transition: all 180ms ease;
 }
 
 .uuid-item:hover .copy-icon {
   opacity: 1;
 }
 
+.uuid-item:hover .copy-icon {
+  color: rgba(165, 180, 252, 0.8);
+}
+
+/* Toast */
 .toast {
   position: fixed;
   bottom: 20px;
   left: 50%;
   transform: translateX(-50%);
-  background: rgba(30, 30, 30, 0.85);
+  background: rgba(30, 27, 75, 0.9);
   backdrop-filter: blur(24px);
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  border: 1px solid rgba(34, 211, 238, 0.3);
   color: white;
   padding: 12px 24px;
-  border-radius: 16px;
+  border-radius: 14px;
   font-size: 14px;
-  box-shadow: 0 12px 24px rgba(0, 0, 0, 0.7);
+  box-shadow:
+    0 12px 32px rgba(0, 0, 0, 0.6),
+    0 0 25px rgba(34, 211, 238, 0.2);
   animation: slideUp 300ms ease-out;
   z-index: 1000;
 }

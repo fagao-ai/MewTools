@@ -1,7 +1,18 @@
 <template>
   <div class="calculator">
-    <div class="display">{{ display }}</div>
+    <!-- Hero Section -->
+    <div class="calc-hero">
+      <div class="hero-icon">🧮</div>
+      <h2>Calculator</h2>
+      <p>Basic arithmetic operations</p>
+    </div>
 
+    <!-- Display with cosmic border -->
+    <div class="display-wrapper cosmic-border">
+      <div class="display">{{ display }}</div>
+    </div>
+
+    <!-- Buttons -->
     <div class="buttons">
       <button class="btn btn-clear" @click="clear">C</button>
       <button class="btn btn-operator" @click="appendOperator('/')">/</button>
@@ -138,88 +149,180 @@ function updateDisplay() {
 <style scoped>
 .calculator {
   padding: 16px;
-  background: transparent;
-  border-radius: 16px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Hero Section */
+.calc-hero {
+  text-align: center;
+  padding: 16px 16px 12px;
+  margin-bottom: 8px;
+}
+
+.hero-icon {
+  font-size: 38px;
+  margin-bottom: 10px;
+  display: inline-block;
+  filter: drop-shadow(0 0 20px rgba(34, 211, 238, 0.4));
+}
+
+.calc-hero h2 {
+  font-size: 20px;
+  font-weight: 700;
+  color: white;
+  margin: 0 0 4px 0;
+  letter-spacing: -0.02em;
+}
+
+.calc-hero p {
+  font-size: 13px;
+  color: rgba(165, 180, 252, 0.7);
+  margin: 0;
+}
+
+/* Display with cosmic border */
+.display-wrapper {
+  width: 100%;
+  position: relative;
+  z-index: 1;
+  margin-bottom: 16px;
 }
 
 .display {
   width: 100%;
-  height: 80px;
-  background: rgba(10, 10, 10, 0.75);
-  backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  height: 90px;
+  background: linear-gradient(135deg, rgba(30, 27, 75, 0.9), rgba(17, 24, 39, 0.95));
+  backdrop-filter: blur(24px);
   border-radius: 16px;
   padding: 20px;
-  margin-bottom: 16px;
-  font-size: 32px;
+  font-size: 36px;
   font-weight: 600;
   text-align: right;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   color: white;
+  box-shadow:
+    0 0 20px rgba(34, 211, 238, 0.15),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 
+/* Cosmic Glow Border */
+.cosmic-border {
+  position: relative;
+}
+
+.cosmic-border::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(135deg, #22D3EE, #8B5CF6);
+  opacity: 0.5;
+  pointer-events: none;
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+
+/* Buttons */
 .buttons {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
+  gap: 12px;
+  flex: 1;
 }
 
 .btn {
   height: 60px;
   border: none;
-  border-radius: 16px;
+  border-radius: 14px;
   font-size: 20px;
   font-weight: 600;
   cursor: pointer;
-  background: rgba(58, 58, 58, 0.75);
+  background: rgba(30, 27, 75, 0.6);
   backdrop-filter: blur(16px);
   border: 1px solid rgba(255, 255, 255, 0.08);
   color: white;
-  transition: all 200ms;
+  transition: all 180ms ease;
+  position: relative;
+  overflow: hidden;
+}
+
+.btn::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.05), transparent);
+  opacity: 0;
+  transition: opacity 180ms ease;
 }
 
 .btn:hover {
-  background: rgba(74, 74, 74, 0.85);
-  border-color: rgba(255, 255, 255, 0.15);
-  transform: scale(1.02);
+  background: rgba(42, 38, 95, 0.75);
+  border-color: rgba(139, 92, 246, 0.25);
+  box-shadow: 0 4px 20px rgba(139, 92, 246, 0.2);
+}
+
+.btn:hover::before {
+  opacity: 1;
 }
 
 .btn:active {
-  transform: scale(0.98);
+  transform: scale(0.96);
 }
 
 .btn-operator {
-  background: linear-gradient(135deg, #FF9500, #FF8000);
+  background: linear-gradient(135deg, #F59E0B, #D97706);
   border-color: transparent;
-  box-shadow: 0 0 20px rgba(255, 149, 0, 0.3);
+  box-shadow: 0 0 20px rgba(245, 158, 11, 0.3);
+  color: white;
+}
+
+.btn-operator::before {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.15), transparent);
 }
 
 .btn-operator:hover {
-  background: linear-gradient(135deg, #FFAA33, #FF9500);
-  box-shadow: 0 0 30px rgba(255, 149, 0, 0.5);
+  background: linear-gradient(135deg, #FBBF24, #F59E0B);
+  box-shadow: 0 0 30px rgba(245, 158, 11, 0.5);
+  border-color: transparent;
 }
 
 .btn-equals {
-  background: linear-gradient(135deg, #34C759, #28A745);
+  background: linear-gradient(135deg, #22C55E, #16A34A);
   border-color: transparent;
-  box-shadow: 0 0 20px rgba(52, 199, 89, 0.3);
+  box-shadow: 0 0 20px rgba(34, 197, 94, 0.3);
+  color: white;
+}
+
+.btn-equals::before {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.15), transparent);
 }
 
 .btn-equals:hover {
-  background: linear-gradient(135deg, #40D761, #34C759);
-  box-shadow: 0 0 30px rgba(52, 199, 89, 0.5);
+  background: linear-gradient(135deg, #4ADE80, #22C55E);
+  box-shadow: 0 0 30px rgba(34, 197, 94, 0.5);
+  border-color: transparent;
 }
 
 .btn-clear {
-  background: linear-gradient(135deg, #FF3B30, #FF2D20);
+  background: linear-gradient(135deg, #EF4444, #DC2626);
   border-color: transparent;
-  box-shadow: 0 0 20px rgba(255, 59, 48, 0.3);
+  box-shadow: 0 0 20px rgba(239, 68, 68, 0.3);
+  color: white;
+}
+
+.btn-clear::before {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.15), transparent);
 }
 
 .btn-clear:hover {
-  background: linear-gradient(135deg, #FF4D42, #FF3B30);
-  box-shadow: 0 0 30px rgba(255, 59, 48, 0.5);
+  background: linear-gradient(135deg, #F87171, #EF4444);
+  box-shadow: 0 0 30px rgba(239, 68, 68, 0.5);
+  border-color: transparent;
 }
 </style>

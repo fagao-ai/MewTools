@@ -1,25 +1,41 @@
 <template>
   <div class="base64-tool">
-    <div class="tabs">
-      <button
-        :class="['tab', { active: mode === 'encode' }]"
-        @click="mode = 'encode'"
-      >
-        Encode
-      </button>
-      <button
-        :class="['tab', { active: mode === 'decode' }]"
-        @click="mode = 'decode'"
-      >
-        Decode
-      </button>
+    <!-- Hero Section -->
+    <div class="tool-hero">
+      <div class="hero-icons">
+        <span class="icon-encode" :class="{ active: mode === 'encode' }">🔒</span>
+        <span class="icon-decode" :class="{ active: mode === 'decode' }">🔓</span>
+      </div>
+      <h2>Base64 Encoder/Decoder</h2>
+      <p>Encode and decode Base64 text</p>
     </div>
 
-    <div class="content">
-      <div class="input-section">
-        <div class="section-header">
-          <span>{{ mode === 'encode' ? 'Plain Text' : 'Base64 String' }}</span>
-          <button @click="pasteFromClipboard" class="btn-small">Paste</button>
+    <!-- Cosmic Tabs -->
+    <div class="tabs-wrapper">
+      <div class="tabs">
+        <button
+          :class="['tab', { active: mode === 'encode' }]"
+          @click="mode = 'encode'"
+        >
+          Encode (Text → Base64)
+        </button>
+        <button
+          :class="['tab', { active: mode === 'decode' }]"
+          @click="mode = 'decode'"
+        >
+          Decode (Base64 → Text)
+        </button>
+      </div>
+    </div>
+
+    <!-- Content Cards -->
+    <div class="content-cards">
+      <div class="input-card card">
+        <div class="card-label">{{ mode === 'encode' ? 'Plain Text' : 'Base64 String' }}</div>
+        <div class="card-actions">
+          <button @click="pasteFromClipboard" class="btn-small">
+            <span class="btn-icon">📋</span> Paste
+          </button>
         </div>
         <textarea
           v-model="input"
@@ -30,10 +46,12 @@
         ></textarea>
       </div>
 
-      <div class="output-section">
-        <div class="section-header">
-          <span>{{ mode === 'encode' ? 'Base64 Output' : 'Decoded Text' }}</span>
-          <button v-if="output" @click="copyOutput" class="btn-small">Copy</button>
+      <div class="output-card card">
+        <div class="card-label">{{ mode === 'encode' ? 'Base64 Output' : 'Decoded Text' }}</div>
+        <div class="card-actions">
+          <button v-if="output" @click="copyOutput" class="btn-small">
+            <span class="btn-icon">📋</span> Copy
+          </button>
         </div>
         <textarea
           v-model="output"
@@ -124,47 +142,130 @@ async function pasteFromClipboard() {
   display: flex;
   flex-direction: column;
   height: 100%;
+  padding: 16px;
+  gap: 16px;
+  overflow-y: auto;
+}
+
+/* Hero Section */
+.tool-hero {
+  text-align: center;
+  padding: 16px 16px 12px;
+  margin-bottom: 4px;
+}
+
+.hero-icons {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.icon-encode,
+.icon-decode {
+  font-size: 32px;
+  display: inline-block;
+  filter: drop-shadow(0 0 15px rgba(34, 211, 238, 0.3));
+  opacity: 0.5;
+  transition: all 300ms ease;
+}
+
+.icon-encode.active,
+.icon-decode.active {
+  opacity: 1;
+  filter: drop-shadow(0 0 20px rgba(34, 211, 238, 0.5));
+}
+
+.tool-hero h2 {
+  font-size: 20px;
+  font-weight: 700;
+  color: white;
+  margin: 0 0 4px 0;
+  letter-spacing: -0.02em;
+}
+
+.tool-hero p {
+  font-size: 13px;
+  color: rgba(165, 180, 252, 0.7);
+  margin: 0;
+}
+
+/* Card Styles */
+.card {
+  background: rgba(30, 27, 75, 0.6);
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
+  padding: 16px;
+  box-shadow:
+    0 4px 16px rgba(0, 0, 0, 0.3),
+    0 0 20px rgba(34, 211, 238, 0.1);
+}
+
+/* Card Label */
+.card-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: rgba(165, 180, 252, 0.6);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  margin-bottom: 8px;
+}
+
+.card-actions {
+  margin-bottom: 8px;
+}
+
+/* Tabs */
+.tabs-wrapper {
+  position: relative;
 }
 
 .tabs {
   display: flex;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(30, 27, 75, 0.5);
+  backdrop-filter: blur(16px);
+  border-radius: 14px;
+  padding: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .tab {
   flex: 1;
-  padding: 12px 20px;
+  padding: 10px 16px;
   border: none;
   background: transparent;
   cursor: pointer;
-  font-size: 14px;
-  font-weight: 500;
-  color: #A0A0A0;
-  transition: all 200ms;
-  border-bottom: 2px solid transparent;
+  font-size: 13px;
+  font-weight: 600;
+  color: rgba(165, 180, 252, 0.6);
+  transition: all 180ms ease;
+  border-radius: 10px;
+  position: relative;
+  z-index: 1;
 }
 
 .tab:hover {
-  color: white;
-  background: rgba(255, 255, 255, 0.05);
+  color: rgba(165, 180, 252, 0.9);
 }
 
 .tab.active {
-  color: #60A5FA;
-  border-bottom-color: #3B82F6;
+  color: white;
+  background: linear-gradient(135deg, #22D3EE, #8B5CF6);
+  box-shadow: 0 0 20px rgba(34, 211, 238, 0.25);
 }
 
-.content {
-  flex: 1;
-  padding: 16px;
+/* Content Cards */
+.content-cards {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  flex: 1;
   min-height: 0;
 }
 
-.input-section,
-.output-section {
+.input-card,
+.output-card {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -172,86 +273,88 @@ async function pasteFromClipboard() {
   min-height: 0;
 }
 
-.section-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-size: 12px;
-  font-weight: 600;
-  color: #A0A0A0;
-  text-transform: uppercase;
-}
-
 .btn-small {
-  padding: 6px 12px;
-  background: rgba(18, 18, 18, 0.75);
+  padding: 6px 14px;
+  background: rgba(30, 27, 75, 0.6);
   backdrop-filter: blur(16px);
   border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 12px;
+  border-radius: 10px;
   color: white;
   cursor: pointer;
   font-size: 12px;
-  transition: all 200ms;
+  font-weight: 600;
+  transition: all 180ms ease;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .btn-small:hover {
-  background: rgba(30, 30, 30, 0.85);
-  border-color: rgba(255, 255, 255, 0.15);
+  background: rgba(42, 38, 119, 0.7);
+  border-color: rgba(34, 211, 238, 0.3);
+  box-shadow: 0 0 15px rgba(34, 211, 238, 0.15);
+}
+
+.btn-icon {
+  font-size: 11px;
 }
 
 .textarea {
   flex: 1;
   padding: 12px;
-  background: rgba(18, 18, 18, 0.75);
+  background: rgba(17, 24, 39, 0.7);
   backdrop-filter: blur(16px);
   border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 16px;
+  border-radius: 12px;
   font-family: 'JetBrains Mono', 'Courier New', monospace;
   font-size: 13px;
   line-height: 1.6;
   resize: none;
   min-height: 0;
   color: white;
-  transition: all 200ms;
+  transition: all 180ms ease;
 }
 
 .textarea::placeholder {
-  color: #707070;
+  color: rgba(165, 180, 252, 0.4);
 }
 
 .textarea:focus {
   outline: none;
-  border-color: #3B82F6;
-  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.5);
+  border-color: rgba(34, 211, 238, 0.4);
+  box-shadow: 0 0 20px rgba(34, 211, 238, 0.15);
 }
 
 .textarea.output {
-  background: rgba(10, 10, 10, 0.75);
+  background: rgba(17, 24, 39, 0.7);
 }
 
 .error {
-  color: #FCA5A5;
+  color: rgba(239, 68, 68, 0.9);
   font-size: 12px;
   padding: 8px 12px;
-  background: rgba(239, 68, 68, 0.2);
+  background: rgba(239, 68, 68, 0.15);
   backdrop-filter: blur(12px);
-  border: 1px solid rgba(239, 68, 68, 0.3);
+  border: 1px solid rgba(239, 68, 68, 0.25);
   border-radius: 12px;
 }
 
+/* Toast */
 .toast {
   position: fixed;
   bottom: 20px;
   left: 50%;
   transform: translateX(-50%);
-  background: rgba(30, 30, 30, 0.85);
+  background: rgba(30, 27, 75, 0.9);
   backdrop-filter: blur(24px);
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  border: 1px solid rgba(34, 211, 238, 0.3);
   color: white;
   padding: 12px 24px;
-  border-radius: 16px;
+  border-radius: 14px;
   font-size: 14px;
-  box-shadow: 0 12px 24px rgba(0, 0, 0, 0.7);
+  box-shadow:
+    0 12px 32px rgba(0, 0, 0, 0.6),
+    0 0 25px rgba(34, 211, 238, 0.2);
   animation: slideUp 300ms ease-out;
 }
 

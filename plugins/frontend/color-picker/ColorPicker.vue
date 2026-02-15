@@ -1,53 +1,59 @@
 <template>
   <div class="color-picker">
-    <div class="color-preview" :style="{ backgroundColor: hexColor }"></div>
-
-    <div class="color-input">
-      <input
-        v-model="hexColor"
-        type="color"
-        class="native-picker"
-      />
-      <input
-        v-model="hexInput"
-        type="text"
-        placeholder="#000000"
-        class="text-input"
-        @input="updateFromHex"
-      />
+    <!-- Hero Section with dynamic icon color -->
+    <div class="color-hero">
+      <div class="hero-icon" :style="{ color: hexColor }">🎨</div>
+      <h2>Color Picker</h2>
+      <p>Convert and preview colors</p>
     </div>
 
-    <div class="color-formats">
-      <div class="format-group">
-        <label>HEX</label>
-        <div class="format-value" @click="copyToClipboard(hexColor)">
-          {{ hexColor }}
-          <span class="copy-hint">Click to copy</span>
-        </div>
+    <!-- Cosmic preview -->
+    <div class="preview-wrapper cosmic-border">
+      <div class="color-preview" :style="{ backgroundColor: hexColor }"></div>
+    </div>
+
+    <!-- Input section -->
+    <div class="input-section card">
+      <div class="input-row">
+        <input
+          v-model="hexColor"
+          type="color"
+          class="native-picker"
+        />
+        <input
+          v-model="hexInput"
+          type="text"
+          placeholder="#000000"
+          class="text-input"
+          @input="updateFromHex"
+        />
+      </div>
+    </div>
+
+    <!-- Format cards grid -->
+    <div class="formats-grid">
+      <div class="format-card card" @click="copyToClipboard(hexColor)">
+        <div class="format-label">HEX</div>
+        <div class="format-value">{{ hexColor }}</div>
+        <div class="copy-hint">Click to copy</div>
       </div>
 
-      <div class="format-group">
-        <label>RGB</label>
-        <div class="format-value" @click="copyToClipboard(rgbString)">
-          {{ rgbString }}
-          <span class="copy-hint">Click to copy</span>
-        </div>
+      <div class="format-card card" @click="copyToClipboard(rgbString)">
+        <div class="format-label">RGB</div>
+        <div class="format-value">{{ rgbString }}</div>
+        <div class="copy-hint">Click to copy</div>
       </div>
 
-      <div class="format-group">
-        <label>HSL</label>
-        <div class="format-value" @click="copyToClipboard(hslString)">
-          {{ hslString }}
-          <span class="copy-hint">Click to copy</span>
-        </div>
+      <div class="format-card card" @click="copyToClipboard(hslString)">
+        <div class="format-label">HSL</div>
+        <div class="format-value">{{ hslString }}</div>
+        <div class="copy-hint">Click to copy</div>
       </div>
 
-      <div class="format-group">
-        <label>RGBA</label>
-        <div class="format-value" @click="copyToClipboard(rgbaString)">
-          {{ rgbaString }}
-          <span class="copy-hint">Click to copy</span>
-        </div>
+      <div class="format-card card" @click="copyToClipboard(rgbaString)">
+        <div class="format-label">RGBA</div>
+        <div class="format-value">{{ rgbaString }}</div>
+        <div class="copy-hint">Click to copy</div>
       </div>
     </div>
 
@@ -154,118 +160,247 @@ async function copyToClipboard(text: string) {
 
 <style scoped>
 .color-picker {
-  padding: 20px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  gap: 16px;
+  overflow-y: auto;
+}
+
+/* Hero Section */
+.color-hero {
+  text-align: center;
+  padding: 16px 16px 12px;
+  margin-bottom: 4px;
+}
+
+.hero-icon {
+  font-size: 38px;
+  margin-bottom: 10px;
+  display: inline-block;
+  filter: drop-shadow(0 0 20px rgba(34, 211, 238, 0.4));
+  transition: color 180ms ease;
+}
+
+.color-hero h2 {
+  font-size: 20px;
+  font-weight: 700;
+  color: white;
+  margin: 0 0 4px 0;
+  letter-spacing: -0.02em;
+}
+
+.color-hero p {
+  font-size: 13px;
+  color: rgba(165, 180, 252, 0.7);
+  margin: 0;
+}
+
+/* Card Styles */
+.card {
+  background: rgba(30, 27, 75, 0.6);
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
+  padding: 16px;
+  box-shadow:
+    0 4px 16px rgba(0, 0, 0, 0.3),
+    0 0 20px rgba(34, 211, 238, 0.1);
+}
+
+/* Cosmic Glow Border */
+.cosmic-border {
+  position: relative;
+}
+
+.cosmic-border::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(135deg, #22D3EE, #8B5CF6);
+  opacity: 0.5;
+  pointer-events: none;
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+
+/* Color Preview */
+.preview-wrapper {
+  width: 100%;
+  position: relative;
+  z-index: 1;
 }
 
 .color-preview {
   width: 100%;
-  height: 120px;
-  border-radius: 12px;
-  margin-bottom: 20px;
-  box-shadow: 0 8px 16px rgba(0, 0, 0, 0.6);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  height: 140px;
+  border-radius: 16px;
+  box-shadow:
+    0 8px 32px rgba(0, 0, 0, 0.6),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  position: relative;
+  overflow: hidden;
 }
 
-.color-input {
+.color-preview::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.1), transparent);
+  pointer-events: none;
+}
+
+/* Input Section */
+.input-section {
+  padding: 14px;
+}
+
+.input-row {
   display: flex;
   gap: 12px;
-  margin-bottom: 20px;
   align-items: center;
 }
 
 .native-picker {
   width: 60px;
-  height: 40px;
+  height: 44px;
   border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 16px;
+  border-radius: 12px;
   cursor: pointer;
-  background: transparent;
+  background: rgba(17, 24, 39, 0.7);
+  backdrop-filter: blur(12px);
+  transition: all 180ms ease;
+}
+
+.native-picker:hover {
+  border-color: rgba(34, 211, 238, 0.3);
+  box-shadow: 0 0 20px rgba(34, 211, 238, 0.2);
 }
 
 .text-input {
   flex: 1;
   padding: 12px 16px;
-  background: rgba(18, 18, 18, 0.75);
+  background: rgba(17, 24, 39, 0.7);
   backdrop-filter: blur(16px);
   border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 16px;
+  border-radius: 12px;
   font-size: 16px;
   font-family: 'JetBrains Mono', 'Courier New', monospace;
   text-transform: uppercase;
   color: white;
-  transition: all 200ms;
+  transition: all 180ms ease;
 }
 
 .text-input::placeholder {
-  color: #707070;
+  color: rgba(165, 180, 252, 0.4);
 }
 
 .text-input:focus {
   outline: none;
-  border-color: #3B82F6;
-  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.5);
+  border-color: rgba(34, 211, 238, 0.4);
+  box-shadow: 0 0 20px rgba(34, 211, 238, 0.2);
 }
 
-.color-formats {
-  display: flex;
-  flex-direction: column;
+/* Format Cards Grid */
+.formats-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 12px;
 }
 
-.format-group {
+.format-card {
+  padding: 14px;
+  cursor: pointer;
+  position: relative;
+  overflow: hidden;
+  transition: all 180ms ease;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
 }
 
-.format-group label {
-  font-size: 12px;
-  font-weight: 600;
-  color: #A0A0A0;
+.format-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, rgba(34, 211, 238, 0.1), transparent);
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+
+.format-card:hover {
+  background: rgba(42, 38, 119, 0.7);
+  border-color: rgba(34, 211, 238, 0.25);
+  box-shadow: 0 0 20px rgba(34, 211, 238, 0.15);
+  transform: translateY(-1px);
+}
+
+.format-card:hover::before {
+  opacity: 1;
+}
+
+.format-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: rgba(165, 180, 252, 0.6);
   text-transform: uppercase;
+  letter-spacing: 0.1em;
+  position: relative;
+  z-index: 1;
 }
 
 .format-value {
-  padding: 12px 16px;
-  background: rgba(18, 18, 18, 0.75);
-  backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 16px;
   font-family: 'JetBrains Mono', 'Courier New', monospace;
-  font-size: 14px;
-  cursor: pointer;
-  position: relative;
-  transition: all 200ms;
+  font-size: 13px;
   color: white;
+  word-break: break-all;
+  position: relative;
+  z-index: 1;
+  line-height: 1.4;
 }
 
-.format-value:hover {
-  background: rgba(30, 30, 30, 0.85);
-  border-color: rgba(255, 255, 255, 0.15);
-}
-
-.format-value .copy-hint {
+.copy-hint {
   position: absolute;
-  right: 16px;
-  font-size: 11px;
-  color: #707070;
+  bottom: 10px;
+  right: 10px;
+  font-size: 9px;
+  font-weight: 600;
+  color: rgba(165, 180, 252, 0.5);
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  opacity: 0;
+  transition: opacity 180ms ease;
+  z-index: 1;
 }
 
+.format-card:hover .copy-hint {
+  opacity: 1;
+}
+
+/* Toast */
 .toast {
   position: fixed;
   bottom: 20px;
   left: 50%;
   transform: translateX(-50%);
-  background: rgba(30, 30, 30, 0.85);
+  background: rgba(30, 27, 75, 0.9);
   backdrop-filter: blur(24px);
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  border: 1px solid rgba(34, 211, 238, 0.3);
   color: white;
   padding: 12px 24px;
-  border-radius: 16px;
+  border-radius: 14px;
   font-size: 14px;
-  box-shadow: 0 12px 24px rgba(0, 0, 0, 0.7);
+  box-shadow:
+    0 12px 32px rgba(0, 0, 0, 0.6),
+    0 0 25px rgba(34, 211, 238, 0.2);
   animation: slideUp 300ms ease-out;
+  z-index: 1000;
 }
 
 @keyframes slideUp {
