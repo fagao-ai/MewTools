@@ -7,8 +7,9 @@
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc --noEmit && vite build",
+    "build:sdk": "pnpm --filter @mewtools/plugin-sdk build",
     "build:plugins": "tsx scripts/build-plugins.ts",
-    "build:all": "pnpm build:plugins && pnpm build",
+    "build:all": "pnpm build:sdk && pnpm build:plugins && pnpm build",
     "migrate:plugins": "tsx scripts/migrate-plugins.ts",
     "preview": "vite preview",
     "tauri": "tauri"
