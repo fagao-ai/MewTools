@@ -3,9 +3,11 @@ import { ref, onMounted } from 'vue';
 import QuickLauncher from './components/QuickLauncher.vue';
 import Toast from 'primevue/toast';
 import ConfirmDialog from 'primevue/confirmdialog';
+import { useToast } from 'primevue/usetoast';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 
 const launcherRef = ref<InstanceType<typeof QuickLauncher> | null>(null);
+const toast = useToast();
 
 onMounted(async () => {
   console.log('[MewTools] Application initialized');
@@ -23,6 +25,17 @@ onMounted(async () => {
 
   // Auto-show launcher on first load
   launcherRef.value?.show();
+
+  // Listen for notification events from plugins
+  window.addEventListener('mew-notification', ((event: CustomEvent<{ message: string; type: 'info' | 'success' | 'warning' | 'error' }>) => {
+    const { message, type } = event.detail;
+    toast.add({
+      severity: type,
+      summary: type === 'error' ? 'Error' : type === 'success' ? 'Success' : 'Info',
+      detail: message,
+      life: type === 'error' ? 5000 : 3000,
+    });
+  }) as EventListener);
 });
 </script>
 
