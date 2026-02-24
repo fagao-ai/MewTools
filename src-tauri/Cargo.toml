@@ -45,6 +45,7 @@ lnk = "0.6.3"
 encoding_rs = "0.8"
 systemicons = "0.9"
 base64 = "0.22"
+pinyin = { version = "0.11", default-features = false, features = ["plain"] }
 
 [dev-dependencies]
 tempfile = "3.8"

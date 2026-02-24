@@ -5,7 +5,17 @@
       "Bash(ls:*)",
       "Bash(pnpm exec tauri:*)",
       "Bash(npx:*)",
-      "Bash(cargo build:*)"
+      "Bash(cargo build:*)",
+      "Bash(cargo doc:*)",
+      "WebFetch(domain:docs.rs)",
+      "Bash(cargo metadata --format-version 1 | python3 -c \"import json,sys; pkgs=[p for p in json.load\\(sys.stdin\\)['packages'] if p['name']=='open']; print\\(pkgs[0]['manifest_path']\\)\" 2>/dev/null)",
+      "Bash(plutil:*)",
+      "Bash(head:*)",
+      "Bash(mdls:*)",
+      "Bash(curl:*)",
+      "Bash(pnpm exec:*)",
+      "Bash(cargo check:*)",
+      "Bash(grep:*)"
     ]
   }
 }

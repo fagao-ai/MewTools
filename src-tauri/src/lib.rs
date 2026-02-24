@@ -20,6 +20,37 @@ fn greet(name: &str) -> String {
     format!("Hello, {}! You've been greeted from Rust!", name)
 }
 
+/// Copy built-in plugins from app resources to app data dir.
+/// Always overwrites built-in plugins to ensure updates are applied.
+fn copy_builtin_plugins(src: &std::path::Path, dst: &std::path::Path) -> std::io::Result<()> {
+    for type_dir in &["frontend", "backend", "hybrid"] {
+        let src_type = src.join(type_dir);
+        let dst_type = dst.join(type_dir);
+        if !src_type.exists() { continue; }
+        for entry in fs::read_dir(&src_type)? {
+            let entry = entry?;
+            let dst_plugin = dst_type.join(entry.file_name());
+            copy_dir_all(&entry.path(), &dst_plugin)?;
+            println!("Updated built-in plugin: {}", entry.file_name().to_string_lossy());
+        }
+    }
+    Ok(())
+}
+
+fn copy_dir_all(src: &std::path::Path, dst: &std::path::Path) -> std::io::Result<()> {
+    fs::create_dir_all(dst)?;
+    for entry in fs::read_dir(src)? {
+        let entry = entry?;
+        let dst_entry = dst.join(entry.file_name());
+        if entry.path().is_dir() {
+            copy_dir_all(&entry.path(), &dst_entry)?;
+        } else {
+            fs::copy(entry.path(), dst_entry)?;
+        }
+    }
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -59,6 +90,16 @@ pub fn run() {
                     .expect("Failed to create backend plugins directory");
                 fs::create_dir_all(&plugins_dir.join("hybrid"))
                     .expect("Failed to create hybrid plugins directory");
+
+                // Copy built-in plugins from app resources on first run
+                let resource_dir = app.path().resource_dir()
+                    .expect("Failed to get resource dir");
+                let bundled_plugins = resource_dir.join("plugins");
+                if bundled_plugins.exists() {
+                    copy_builtin_plugins(&bundled_plugins, &plugins_dir)
+                        .unwrap_or_else(|e| eprintln!("Failed to copy built-in plugins: {}", e));
+                }
+
                 println!("Production mode: Loading plugins from {}", plugins_dir.display());
                 plugins_dir
             };
@@ -102,8 +143,13 @@ pub fn run() {
                             };
                             plugins_dir.join(type_str).join(&plugin.id)
                         } else {
-                            // Production mode: would need different path
-                            plugins_dir.join("frontend").join(&plugin.id)
+                            // Production mode: correct path based on plugin type
+                            let type_str = match plugin.plugin_type {
+                                plugin_system::PluginType::Frontend => "frontend",
+                                plugin_system::PluginType::Backend => "backend",
+                                plugin_system::PluginType::Hybrid => "hybrid",
+                            };
+                            plugins_dir.join(type_str).join(&plugin.id)
                         };
 
                         if let Err(e) = installer.register_builtin_plugin(plugin, &plugin_path) {

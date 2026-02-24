@@ -126,29 +126,29 @@ export class PluginLoader {
 
         module = await import(/* @vite-ignore */ pluginPath);
       } else {
-        // In production mode, load compiled bundle via file:// URL
+        // In production mode, read the bundle content and import via Blob URL.
+        // Dynamic import() of file:// URLs is blocked by WebView's cross-origin policy
+        // (page is served at tauri://localhost). Blob URLs are same-origin and work correctly.
         const bundlePath = manifest.entry.frontendBundle || manifest.entry.frontend;
 
         console.log(`[PluginLoader] Loading plugin bundle: ${bundlePath}`);
 
-        const pathResponse = await invoke<{ resolved_path?: string; error?: string }>(
-          'plugin_resolve_path',
-          {
-            request: {
-              plugin_id: manifest.id,
-              path: bundlePath,
-            },
-          }
-        );
+        const jsContent = await invoke<string>('plugin_read_file', {
+          request: {
+            plugin_id: manifest.id,
+            path: bundlePath,
+          },
+        });
 
-        if (pathResponse.error || !pathResponse.resolved_path) {
-          throw new Error(pathResponse.error || 'Failed to resolve bundle path');
+        const blob = new Blob([jsContent], { type: 'application/javascript' });
+        const blobUrl = URL.createObjectURL(blob);
+        console.log(`[PluginLoader] Importing bundle via blob URL for: ${manifest.id}`);
+
+        try {
+          module = await import(/* @vite-ignore */ blobUrl);
+        } finally {
+          URL.revokeObjectURL(blobUrl);
         }
-
-        const fileUrl = `file://${pathResponse.resolved_path}`;
-        console.log(`[PluginLoader] Loading bundle from: ${fileUrl}`);
-
-        module = await import(/* @vite-ignore */ fileUrl);
 
         // Load CSS if exists
         const cssPath = bundlePath.replace(/\.js$/, '.css');

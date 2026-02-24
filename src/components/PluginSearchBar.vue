@@ -13,6 +13,8 @@
       aria-label="Search plugins"
       role="searchbox"
       @input="handleInput"
+      @compositionupdate="handleCompositionUpdate"
+      @compositionend="handleCompositionEnd"
       @keydown.esc="handleClear"
     />
   </div>
@@ -20,7 +22,7 @@
 
 <script setup lang="ts">
 import { ref, onMounted } from 'vue';
-import { MagnifyingGlassIcon, XMarkIcon } from '@heroicons/vue/24/outline';
+import { MagnifyingGlassIcon } from '@heroicons/vue/24/outline';
 
 interface Props {
   modelValue: string;
@@ -34,6 +36,7 @@ withDefaults(defineProps<Props>(), {
 const emit = defineEmits<{
   'update:modelValue': [value: string];
   input: [];
+  compositionupdate: [data: string];
   clear: [];
 }>();
 
@@ -41,8 +44,19 @@ const inputRef = ref<HTMLInputElement | null>(null);
 
 function handleInput(event: Event) {
   const target = event.target as HTMLInputElement;
+  console.log('[SearchBar] input event, value:', JSON.stringify(target.value));
   emit('update:modelValue', target.value);
   emit('input');
+}
+
+function handleCompositionUpdate(event: CompositionEvent) {
+  console.log('[SearchBar] compositionupdate, data:', JSON.stringify(event.data));
+  emit('compositionupdate', event.data);
+}
+
+function handleCompositionEnd(event: CompositionEvent) {
+  const target = event.target as HTMLInputElement;
+  console.log('[SearchBar] compositionend, data:', JSON.stringify(event.data), 'input value:', JSON.stringify(target.value));
 }
 
 function handleClear() {

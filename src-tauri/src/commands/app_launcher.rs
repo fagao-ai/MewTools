@@ -122,16 +122,20 @@ pub async fn app_search(
         return Ok(apps);
     }
 
-    // Discover apps and filter
+    // Discover apps, score each one, filter zeros, sort by score descending
     let discovery = state.discovery.lock().unwrap();
     let apps = discovery.discover()?;
 
-    let filtered: Vec<Application> = apps
+    let mut scored: Vec<(u32, Application)> = apps
         .into_iter()
-        .filter(|app| app.matches(&query))
+        .filter_map(|app| {
+            let score = app.search_score(&query);
+            if score > 0 { Some((score, app)) } else { None }
+        })
         .collect();
+    scored.sort_by(|a, b| b.0.cmp(&a.0));
 
-    Ok(filtered)
+    Ok(scored.into_iter().map(|(_, app)| app).collect())
 }
 
 /// Get icon data for an application (returns base64 encoded PNG data)

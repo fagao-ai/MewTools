@@ -5,8 +5,32 @@ import type {
   UIController,
   ClipboardManager,
   PluginRegistry as IPluginRegistry,
-  KeyboardManager,
 } from '../types/plugin';
+
+// ---------- Local type extensions (not in the public SDK) ----------
+
+export interface KeyboardManager {
+  processEvent(event: KeyboardEvent): boolean;
+  onKeyboard(
+    handler: (event: KeyboardEvent) => 'consume' | 'closePlugin' | 'continue',
+    priority?: number
+  ): () => void;
+  register(handler: { priority: number; handle: (event: KeyboardEvent) => 'consume' | 'closePlugin' | 'continue' }): void;
+  unregister(handler: { priority: number; handle: (event: KeyboardEvent) => 'consume' | 'closePlugin' | 'continue' }): void;
+  clear(): void;
+}
+
+export interface AppUIController extends UIController {
+  setAutoHide(allow: boolean): void;
+  getAutoHide(): boolean;
+}
+
+export interface AppPluginContext extends Omit<PluginContext, 'ui'> {
+  ui: AppUIController;
+  keyboard: KeyboardManager;
+}
+
+// ------------------------------------------------------------------
 import { invoke } from '@tauri-apps/api/core';
 import { pluginRegistry } from './plugin-registry';
 import { pluginUtils } from '../utils/plugin-utils';
@@ -15,7 +39,7 @@ import { createPluginStorage } from './plugin-storage';
 /**
  * Create a plugin context
  */
-export function createPluginContext(pluginId: string, query?: string): PluginContext {
+export function createPluginContext(pluginId: string, query?: string): AppPluginContext {
   return {
     query: query || '',
     state: createStateManager(pluginId),
@@ -113,7 +137,7 @@ function createSettingsManager(pluginId: string): SettingsManager {
 /**
  * Create a UI controller
  */
-function createUIController(): UIController {
+function createUIController(): AppUIController {
   return {
     show(): void {
       // Emit event to show launcher
@@ -281,7 +305,7 @@ function createPluginRegistryProxy(): IPluginRegistry {
 }
 
 /**
- * Keyboard handler type
+ * Keyboard handler type (internal)
  */
 interface KeyboardHandler {
   priority: number;

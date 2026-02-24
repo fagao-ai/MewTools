@@ -47,20 +47,20 @@ const props = withDefaults(defineProps<Props>(), {
 // Create plugin context
 const pluginContext = computed(() => createPluginContext(props.pluginId, props.query));
 
-const emit = defineEmits<{
-  close: [];
-}>();
+// close event is used only in the template via $emit
+defineEmits<{ close: [] }>();
 
 /**
  * Handle keyboard events - pass through plugin keyboard handlers
  */
 function handleKeyDown(event: KeyboardEvent) {
-  if (!pluginContext.value?.keyboard) {
+  const keyboard = pluginContext.value?.keyboard;
+  if (!keyboard) {
     return;
   }
 
   // Let keyboard manager process the event
-  const consumed = pluginContext.value.keyboard.processEvent(event);
+  const consumed = keyboard.processEvent(event);
 
   // If event was consumed, don't emit close
   if (consumed) {

@@ -89,35 +89,67 @@ impl Application {
         self
     }
 
+    /// Score how well this application matches a query (0 = no match).
+    ///
+    /// Scoring tiers:
+    ///   100 – exact match on name or display_name
+    ///    80 – prefix match on name or display_name
+    ///    75 – acronym match (e.g. "am" → "Activity Monitor")
+    ///    60 – prefix match on any keyword (covers Chinese names, pinyin initials …)
+    ///    50 – substring match on name or display_name
+    ///    30 – substring match on any keyword or description
+    pub fn search_score(&self, query: &str) -> u32 {
+        if query.is_empty() {
+            return 0;
+        }
+        let q = query.to_lowercase();
+        let name_l = self.name.to_lowercase();
+        let disp_l = self.display_name.to_lowercase();
+
+        // Exact
+        if name_l == q || disp_l == q {
+            return 100;
+        }
+        // Prefix on name / display_name
+        if name_l.starts_with(&q) || disp_l.starts_with(&q) {
+            return 80;
+        }
+        // Acronym: first letter of each whitespace-separated word
+        let acronym: String = self.name.split_whitespace()
+            .filter_map(|w| w.chars().next())
+            .collect::<String>()
+            .to_lowercase();
+        if !acronym.is_empty() && acronym == q {
+            return 75;
+        }
+        // Prefix on any keyword (Chinese name, pinyin initials, etc.)
+        for kw in &self.keywords {
+            if kw.starts_with(&q) {
+                return 60;
+            }
+        }
+        // Substring on name / display_name
+        if name_l.contains(&q) || disp_l.contains(&q) {
+            return 50;
+        }
+        // Substring on keywords or description
+        for kw in &self.keywords {
+            if kw.contains(&q) {
+                return 30;
+            }
+        }
+        if let Some(desc) = &self.description {
+            if desc.to_lowercase().contains(&q) {
+                return 30;
+            }
+        }
+
+        0
+    }
+
     /// Check if the application matches a search query
     pub fn matches(&self, query: &str) -> bool {
-        let query = query.to_lowercase();
-
-        // Check name
-        if self.name.to_lowercase().contains(&query) {
-            return true;
-        }
-
-        // Check display name
-        if self.display_name.to_lowercase().contains(&query) {
-            return true;
-        }
-
-        // Check description
-        if let Some(desc) = &self.description {
-            if desc.to_lowercase().contains(&query) {
-                return true;
-            }
-        }
-
-        // Check keywords
-        for keyword in &self.keywords {
-            if keyword.contains(&query) {
-                return true;
-            }
-        }
-
-        false
+        self.search_score(query) > 0
     }
 }
 

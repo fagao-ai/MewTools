@@ -10,6 +10,7 @@
               v-model="query"
               :placeholder="placeholder"
               @input="handleSearch"
+              @compositionupdate="handleCompositionSearch"
               @clear="handleClear"
             />
             <button
@@ -205,7 +206,12 @@ watch(selectedIndex, (newIndex) => {
 });
 
 function handleSearch() {
+  console.log('[QuickLauncher] search triggered, query:', JSON.stringify(query.value));
   selectedIndex.value = 0;
+}
+
+function handleCompositionSearch(compositionText: string) {
+  console.log('[QuickLauncher] compositionupdate triggered, composition text:', JSON.stringify(compositionText), ', current query:', JSON.stringify(query.value));
 }
 
 function handleClear() {
