@@ -67,7 +67,7 @@ impl std::fmt::Display for PluginType {
 pub struct EntryPoints {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub frontend: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "frontendBundle", skip_serializing_if = "Option::is_none")]
     pub frontend_bundle: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub backend: Option<String>,
