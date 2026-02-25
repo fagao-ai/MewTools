@@ -1,13 +1,11 @@
-import HashGenerator from './HashGenerator.vue';
-import type { PluginAPI, PluginContext } from '../../../src/types/plugin';
+import { createApp } from 'vue'
+import HashGenerator from './HashGenerator.vue'
 
-export default function createPlugin(context: PluginContext): PluginAPI {
-  return {
-    manifest: context as any,
-    component: HashGenerator,
+const app = createApp(HashGenerator)
 
-    async onLoad() {
-      console.log('[HashGenerator] Plugin loaded');
-    },
-  };
-}
+// Read initial query from URL params (passed by launcher)
+const params = new URLSearchParams(window.location.search)
+const initialQuery = params.get('query') || ''
+app.provide('initialQuery', initialQuery)
+
+app.mount('#app')

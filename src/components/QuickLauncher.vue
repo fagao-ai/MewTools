@@ -3,8 +3,7 @@
     <!-- Quick Launcher with cosmic glow border -->
     <div v-if="visible" class="launcher-border-wrapper">
       <div class="quick-launcher" @keydown="handleKeyDown">
-        <!-- Show search bar and plugin list only when no plugin is active -->
-        <div v-if="!activePlugin" class="launcher-content">
+        <div class="launcher-content">
           <div class="search-header">
             <PluginSearchBar
               v-model="query"
@@ -59,15 +58,6 @@
           <!-- Footer -->
           <LauncherFooter />
         </div>
-
-        <!-- Show plugin container when a plugin is active -->
-        <PluginContainer
-          v-if="activePlugin"
-          :plugin-id="activePlugin.manifest.id"
-          :component="activePlugin.api.component"
-          :query="query"
-          @close="deactivatePlugin"
-        />
       </div>
     </div>
 
@@ -90,15 +80,13 @@
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import Dialog from 'primevue/dialog';
 import { getCurrentWindow, LogicalSize } from '@tauri-apps/api/window';
-import type { LoadedPlugin, PluginManifest } from '../types/plugin';
+import type { PluginManifest } from '../types/plugin';
 import type { Application } from '../types/app';
-import { pluginRegistry } from '../core/plugin-registry';
 import { pluginLoader } from '../core/plugin-loader';
 import { appService } from '../core/app-service';
 import PluginSearchBar from './PluginSearchBar.vue';
 import PluginCard from './PluginCard.vue';
 import AppCard from './AppCard.vue';
-import PluginContainer from './PluginContainer.vue';
 import PluginManager from './PluginManager.vue';
 import LauncherFooter from './LauncherFooter.vue';
 
@@ -107,13 +95,12 @@ const appWindow = getCurrentWindow();
 const visible = ref(false);
 const query = ref('');
 const selectedIndex = ref(0);
-const activePlugin = ref<LoadedPlugin | null>(null);
 const managerVisible = ref(false);
 const availablePlugins = ref<PluginManifest[]>([]);
 const availableApps = ref<Application[]>([]);
 const isLoadingApps = ref(false);
 const appError = ref<string | null>(null);
-const allowAutoHide = ref(true); // Controls auto-hide on focus loss
+const allowAutoHide = ref(true);
 const pluginListRef = ref<HTMLElement | null>(null);
 const pluginCardRefs = ref<any[]>([]);
 
@@ -122,7 +109,6 @@ const placeholder = computed(() => {
 });
 
 const filteredPlugins = computed(() => {
-  // Create lightweight plugin objects from manifests
   const plugins = availablePlugins.value.map(manifest => ({
     manifest,
     enabled: true,
@@ -134,27 +120,22 @@ const filteredPlugins = computed(() => {
     return plugins;
   }
 
-  // Search by name, keywords, and description
   const lowerQuery = query.value.toLowerCase();
   return plugins.filter(plugin => {
     const manifest = plugin.manifest;
 
-    // Check name
     if (manifest.name.toLowerCase().includes(lowerQuery)) {
       return true;
     }
 
-    // Check keywords
     if (manifest.activation.keywords.some(k => k.toLowerCase().includes(lowerQuery))) {
       return true;
     }
 
-    // Check description
     if (manifest.description?.toLowerCase().includes(lowerQuery)) {
       return true;
     }
 
-    // Check triggers
     if (manifest.activation.triggers?.some(t => query.value.startsWith(t))) {
       return true;
     }
@@ -165,13 +146,11 @@ const filteredPlugins = computed(() => {
 
 const filteredApps = computed(() => {
   if (!query.value) {
-    // Show top 5 apps when no query
     return availableApps.value.slice(0, 5);
   }
 
   const lowerQuery = query.value.toLowerCase();
   return availableApps.value.filter(app => {
-    // Match name, display_name, description, or keywords
     return app.name.toLowerCase().includes(lowerQuery) ||
            app.display_name.toLowerCase().includes(lowerQuery) ||
            app.description?.toLowerCase().includes(lowerQuery) ||
@@ -179,20 +158,16 @@ const filteredApps = computed(() => {
   });
 });
 
-// Total items for unified navigation
 const totalItems = computed(() => {
   return filteredPlugins.value.length + filteredApps.value.length;
 });
 
-// Reset selected index when filtered plugins or apps change
 watch([filteredPlugins, filteredApps], () => {
   selectedIndex.value = 0;
-  pluginCardRefs.value = []; // Clear refs when plugins change
+  pluginCardRefs.value = [];
 });
 
-// Scroll to selected plugin when selection changes
 watch(selectedIndex, (newIndex) => {
-  // Use nextTick to ensure DOM is updated
   setTimeout(() => {
     const selectedCard = pluginCardRefs.value[newIndex];
     if (selectedCard && selectedCard.$el) {
@@ -217,31 +192,15 @@ function handleCompositionSearch(compositionText: string) {
 function handleClear() {
   query.value = '';
   selectedIndex.value = 0;
-  activePlugin.value = null;
 }
 
 function handleKeyDown(event: KeyboardEvent) {
-  // If plugin is active, only handle Escape
-  if (activePlugin.value) {
-    if (event.key === 'Escape') {
-      // Check if plugin already handled this event
-      if (event.defaultPrevented) {
-        return;
-      }
-      event.preventDefault();
-      deactivatePlugin();
-    }
-    return;
-  }
-
-  // Block Ctrl+F in plugin list view (no search needed here)
   if ((event.ctrlKey || event.metaKey) && event.key === 'f') {
     event.preventDefault();
     event.stopPropagation();
     return;
   }
 
-  // Handle navigation keys when in plugin/app list
   switch (event.key) {
     case 'ArrowDown':
       event.preventDefault();
@@ -275,37 +234,12 @@ async function selectPlugin(index: number) {
 
   selectedIndex.value = index;
 
-  // Load plugin if not already loaded
-  let loadedPlugin = pluginRegistry.get(pluginWrapper.manifest.id);
-  if (!loadedPlugin) {
-    console.log(`[QuickLauncher] Loading plugin: ${pluginWrapper.manifest.id}`);
-    const success = await pluginLoader.loadPlugin(pluginWrapper.manifest.id, query.value);
-    if (!success) {
-      console.error(`[QuickLauncher] Failed to load plugin: ${pluginWrapper.manifest.id}`);
-      return;
-    }
-    loadedPlugin = pluginRegistry.get(pluginWrapper.manifest.id);
-    if (!loadedPlugin) {
-      console.error(`[QuickLauncher] Plugin not found in registry after loading`);
-      return;
-    }
-  }
-
-  activePlugin.value = loadedPlugin;
-
-  // Enlarge window when plugin is activated
-  try {
-    console.log('[QuickLauncher] Resizing window to 800x600');
-    await appWindow.setSize(new LogicalSize(800, 600));
-    await appWindow.center();
-    console.log('[QuickLauncher] Window resized successfully');
-  } catch (err) {
-    console.error('[QuickLauncher] Failed to resize window:', err);
-  }
-
-  // Call onActivate hook
-  if (loadedPlugin.api.onActivate) {
-    await loadedPlugin.api.onActivate(query.value);
+  const success = await pluginLoader.openPlugin(pluginWrapper.manifest, query.value);
+  if (success) {
+    // Hide launcher after opening plugin window
+    hide();
+  } else {
+    console.error(`[QuickLauncher] Failed to open plugin: ${pluginWrapper.manifest.id}`);
   }
 }
 
@@ -314,10 +248,8 @@ function selectItem(index: number) {
 
   const pluginCount = filteredPlugins.value.length;
   if (index < pluginCount) {
-    // Select plugin
     selectPlugin(index);
   } else {
-    // Select app
     const appIndex = index - pluginCount;
     const app = filteredApps.value[appIndex];
     if (app) {
@@ -332,33 +264,9 @@ async function launchApp(app: Application) {
   const success = await appService.launchApp(app.id);
 
   if (success) {
-    // Hide launcher after successful launch
     hide();
   } else {
-    // Show error notification (optional)
     console.error('[QuickLauncher] Failed to launch app:', app.name);
-  }
-}
-
-async function deactivatePlugin() {
-  if (activePlugin.value?.api.onDeactivate) {
-    await activePlugin.value.api.onDeactivate();
-  }
-
-  // Reset auto-hide to default when plugin deactivates
-  console.log('[QuickLauncher] Resetting auto-hide to true on plugin deactivation');
-  allowAutoHide.value = true;
-
-  activePlugin.value = null;
-
-  // Restore window size when plugin is closed
-  try {
-    console.log('[QuickLauncher] Restoring window to 700x500');
-    await appWindow.setSize(new LogicalSize(700, 500));
-    await appWindow.center();
-    console.log('[QuickLauncher] Window restored successfully');
-  } catch (err) {
-    console.error('[QuickLauncher] Failed to restore window:', err);
   }
 }
 
@@ -367,7 +275,6 @@ async function show() {
   selectedIndex.value = 0;
   query.value = '';
 
-  // Actually show the window
   try {
     await appWindow.show();
     await appWindow.setFocus();
@@ -378,16 +285,12 @@ async function show() {
 
 async function hide() {
   visible.value = false;
-  activePlugin.value = null;
   query.value = '';
 
-  // Defensive: Reset auto-hide when window hides
   if (!allowAutoHide.value) {
-    console.log('[QuickLauncher] Resetting auto-hide to true on window hide');
     allowAutoHide.value = true;
   }
 
-  // Actually hide the window
   try {
     await appWindow.hide();
   } catch (err) {
@@ -405,20 +308,17 @@ function toggle() {
 
 async function openPluginManager() {
   managerVisible.value = true;
-  hide(); // 隐藏快速启动器
+  hide();
 
-  // 放大窗口以显示插件管理器
   await appWindow.setSize(new LogicalSize(1200, 800));
   await appWindow.center();
 }
 
 async function handleManagerClose() {
-  // 恢复窗口大小
   await appWindow.setSize(new LogicalSize(700, 500));
   await appWindow.center();
 }
 
-// Listen for custom events
 function handleShowEvent() {
   show();
 }
@@ -444,16 +344,12 @@ onMounted(() => {
   window.addEventListener('mew-launcher-auto-hide', handleAutoHideEvent);
   window.addEventListener('mew-launcher-get-auto-hide', handleGetAutoHideEvent);
 
-  // Listen for plugin events to refresh the list
   window.addEventListener('plugin-installed', handlePluginChange);
   window.addEventListener('plugin-uninstalled', handlePluginChange);
   window.addEventListener('plugin-enabled', handlePluginChange);
   window.addEventListener('plugin-disabled', handlePluginChange);
 
-  // Listen for window blur (lose focus) to auto-hide
-  // Disable auto-hide in dev mode to allow DevTools (F12)
   const unlisten = appWindow.onFocusChanged(({ payload: focused }) => {
-    // Skip auto-hide in dev mode
     if (import.meta.env.DEV) {
       console.log('[QuickLauncher] Dev mode detected, auto-hide disabled');
       return;
@@ -467,10 +363,8 @@ onMounted(() => {
     }
   });
 
-  // Store unlisten function for cleanup
   (window as any).__focusUnlisten = unlisten;
 
-  // Initialize plugins
   initializePlugins();
   initializeApps();
 });
@@ -485,35 +379,20 @@ onUnmounted(() => {
   window.removeEventListener('plugin-enabled', handlePluginChange);
   window.removeEventListener('plugin-disabled', handlePluginChange);
 
-  // Clean up focus listener
   if ((window as any).__focusUnlisten) {
     (window as any).__focusUnlisten.then((fn: () => void) => fn());
   }
 });
 
 function handlePluginChange() {
-  // Refresh plugin list when plugins are installed/uninstalled/enabled/disabled
   initializePlugins();
 }
 
 async function initializePlugins() {
   try {
-    // Discover all plugins
     const manifests = await pluginLoader.discoverPlugins();
     console.log(`[QuickLauncher] Found ${manifests.length} plugins`);
-
-    // Store all discovered plugins
     availablePlugins.value = manifests;
-
-    // Optionally preload autoload plugins in the background
-    for (const manifest of manifests) {
-      if (manifest.activation.autoload) {
-        // Load in background without blocking
-        pluginLoader.loadPlugin(manifest.id).catch(err => {
-          console.warn(`[QuickLauncher] Failed to preload plugin ${manifest.id}:`, err);
-        });
-      }
-    }
   } catch (error) {
     console.error('[QuickLauncher] Failed to initialize plugins:', error);
   }
@@ -536,7 +415,6 @@ async function initializeApps() {
   }
 }
 
-// Expose methods
 defineExpose({
   show,
   hide,

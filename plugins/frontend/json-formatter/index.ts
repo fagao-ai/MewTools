@@ -1,17 +1,11 @@
-import JsonFormatter from './JsonFormatter.vue';
-import type { PluginAPI, PluginContext } from '../../../src/types/plugin';
+import { createApp } from 'vue'
+import JsonFormatter from './JsonFormatter.vue'
 
-export default function createPlugin(context: PluginContext): PluginAPI {
-  return {
-    manifest: context as any,
-    component: JsonFormatter,
+const app = createApp(JsonFormatter)
 
-    async onLoad() {
-      console.log('[JsonFormatter] Plugin loaded');
-    },
+// Read initial query from URL params (passed by launcher)
+const params = new URLSearchParams(window.location.search)
+const initialQuery = params.get('query') || ''
+app.provide('initialQuery', initialQuery)
 
-    async onActivate(query: string) {
-      console.log('[JsonFormatter] Activated with query:', query);
-    },
-  };
-}
+app.mount('#app')

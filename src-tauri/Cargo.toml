@@ -46,6 +46,7 @@ encoding_rs = "0.8"
 systemicons = "0.9"
 base64 = "0.22"
 pinyin = { version = "0.11", default-features = false, features = ["plain"] }
+urlencoding = "2"
 
 [dev-dependencies]
 tempfile = "3.8"

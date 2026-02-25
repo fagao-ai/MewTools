@@ -1,21 +1,11 @@
-import Calculator from './Calculator.vue';
-import type { PluginAPI, PluginContext } from '../../../src/types/plugin';
+import { createApp } from 'vue'
+import Calculator from './Calculator.vue'
 
-export default function createPlugin(context: PluginContext): PluginAPI {
-  return {
-    manifest: context as any, // Will be set by loader
-    component: Calculator,
+const app = createApp(Calculator)
 
-    async onLoad() {
-      console.log('[Calculator] Plugin loaded');
-    },
+// Read initial query from URL params (passed by launcher)
+const params = new URLSearchParams(window.location.search)
+const initialQuery = params.get('query') || ''
+app.provide('initialQuery', initialQuery)
 
-    async onActivate(query: string) {
-      console.log('[Calculator] Activated with query:', query);
-    },
-
-    async onDeactivate() {
-      console.log('[Calculator] Deactivated');
-    },
-  };
-}
+app.mount('#app')

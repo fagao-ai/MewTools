@@ -20,6 +20,69 @@ fn greet(name: &str) -> String {
     format!("Hello, {}! You've been greeted from Rust!", name)
 }
 
+fn mewplugin_mime(path: &std::path::Path) -> &'static str {
+    match path.extension().and_then(|e| e.to_str()) {
+        Some("html") => "text/html",
+        Some("js") | Some("mjs") => "application/javascript",
+        Some("css") => "text/css",
+        Some("json") => "application/json",
+        Some("svg") => "image/svg+xml",
+        Some("png") => "image/png",
+        _ => "application/octet-stream",
+    }
+}
+
+/// Open a plugin in a new WebviewWindow
+#[tauri::command]
+fn open_plugin_window(
+    app: tauri::AppHandle,
+    plugin_id: String,
+    plugin_type: String,
+    width: f64,
+    height: f64,
+    resizable: bool,
+    query: Option<String>,
+) -> Result<(), String> {
+    let label = format!("plugin-{}", plugin_id);
+
+    // Close existing plugin window with the same label if any
+    if let Some(win) = app.get_webview_window(&label) {
+        let _ = win.close();
+        // Small delay to allow the window to close before reopening
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+
+    // Build URL with optional query param
+    let query_str = urlencoding::encode(query.as_deref().unwrap_or(""));
+    let url_str = format!(
+        "mewplugin://localhost/{}/{}/dist/index.html?query={}",
+        plugin_type, plugin_id, query_str
+    );
+    let url: tauri::Url = url_str.parse().map_err(|e| format!("Invalid URL: {}", e))?;
+
+    tauri::WebviewWindowBuilder::new(&app, &label, tauri::WebviewUrl::External(url))
+        .title(&plugin_id)
+        .inner_size(width, height)
+        .resizable(resizable)
+        .center()
+        .decorations(true)
+        .always_on_top(true)
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    Ok(())
+}
+
+/// Close a plugin window by plugin ID
+#[tauri::command]
+fn close_plugin_window(app: tauri::AppHandle, plugin_id: String) -> Result<(), String> {
+    let label = format!("plugin-{}", plugin_id);
+    if let Some(win) = app.get_webview_window(&label) {
+        win.close().map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 /// Copy built-in plugins from app resources to app data dir.
 /// Always overwrites built-in plugins to ensure updates are applied.
 fn copy_builtin_plugins(src: &std::path::Path, dst: &std::path::Path) -> std::io::Result<()> {
@@ -59,6 +122,34 @@ pub fn run() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_dialog::init())
+        .register_uri_scheme_protocol("mewplugin", |app, request| {
+            use tauri::http::{Response, header};
+
+            let uri = request.uri().to_string();
+            // mewplugin://localhost/frontend/calculator/dist/index.html?query=...
+            let rel_path = uri
+                .strip_prefix("mewplugin://localhost/")
+                .unwrap_or("")
+                .split('?')
+                .next()
+                .unwrap_or("");
+
+            let plugins_dir = app.app_handle().path().app_data_dir().unwrap().join("plugins");
+            let file_path = plugins_dir.join(rel_path);
+            let mime = mewplugin_mime(&file_path);
+
+            match std::fs::read(&file_path) {
+                Ok(content) => Response::builder()
+                    .header(header::CONTENT_TYPE, mime)
+                    .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+                    .body(content)
+                    .unwrap(),
+                Err(_) => Response::builder()
+                    .status(404)
+                    .body(vec![])
+                    .unwrap(),
+            }
+        })
         .setup(|app| {
             println!("Tauri setup started");
             // Get app data directory
@@ -66,7 +157,7 @@ pub fn run() {
                 .expect("Failed to get app data directory");
 
             // Determine plugins directory based on environment
-            let plugins_dir = if cfg!(debug_assertions) {
+            let plugins_dir = if false {
                 // Development mode: use project directory (parent of src-tauri)
                 let current_dir = std::env::current_dir()
                     .expect("Failed to get current directory");
@@ -271,6 +362,9 @@ pub fn run() {
             plugin_enable,
             plugin_disable,
             plugin_list_installed,
+            // Plugin window commands
+            open_plugin_window,
+            close_plugin_window,
             // App launcher commands
             app_discover,
             app_launch,

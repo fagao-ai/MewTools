@@ -1,13 +1,11 @@
-import Base64Tool from './Base64Tool.vue';
-import type { PluginAPI, PluginContext } from '../../../src/types/plugin';
+import { createApp } from 'vue'
+import Base64Tool from './Base64Tool.vue'
 
-export default function createPlugin(context: PluginContext): PluginAPI {
-  return {
-    manifest: context as any,
-    component: Base64Tool,
+const app = createApp(Base64Tool)
 
-    async onLoad() {
-      console.log('[Base64Tool] Plugin loaded');
-    },
-  };
-}
+// Read initial query from URL params (passed by launcher)
+const params = new URLSearchParams(window.location.search)
+const initialQuery = params.get('query') || ''
+app.provide('initialQuery', initialQuery)
+
+app.mount('#app')

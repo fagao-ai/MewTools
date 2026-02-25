@@ -2,38 +2,16 @@ import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import { resolve } from 'path';
 
-// Vite configuration for MewTools plugin bundling
-// This template should be copied to each plugin directory
-
 export default defineConfig({
   plugins: [vue()],
+  base: './',
   build: {
-    lib: {
-      entry: resolve(__dirname, 'index.ts'),
-      formats: ['es'],
-      fileName: () => 'index.js',
-    },
-    rollupOptions: {
-      output: {
-        preserveModules: false,
-        exports: 'auto',
-      },
-    },
     outDir: 'dist',
     emptyOutDir: true,
-    sourcemap: true,
+    sourcemap: false,
     minify: 'terser',
-    terserOptions: {
-      compress: {
-        drop_console: false, // Keep console.log for debugging
-      },
-    },
-    // Target modern browsers
     target: 'esnext',
-    // CSS extraction
-    cssCodeSplit: false,
   },
-  // Resolve configuration
   resolve: {
     alias: {
       '@': resolve(__dirname, './'),

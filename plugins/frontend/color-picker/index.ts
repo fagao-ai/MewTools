@@ -1,17 +1,11 @@
-import ColorPicker from './ColorPicker.vue';
-import type { PluginAPI, PluginContext } from '../../../src/types/plugin';
+import { createApp } from 'vue'
+import ColorPicker from './ColorPicker.vue'
 
-export default function createPlugin(context: PluginContext): PluginAPI {
-  return {
-    manifest: context as any,
-    component: ColorPicker,
+const app = createApp(ColorPicker)
 
-    async onLoad() {
-      console.log('[ColorPicker] Plugin loaded');
-    },
+// Read initial query from URL params (passed by launcher)
+const params = new URLSearchParams(window.location.search)
+const initialQuery = params.get('query') || ''
+app.provide('initialQuery', initialQuery)
 
-    async onActivate(query: string) {
-      console.log('[ColorPicker] Activated with query:', query);
-    },
-  };
-}
+app.mount('#app')

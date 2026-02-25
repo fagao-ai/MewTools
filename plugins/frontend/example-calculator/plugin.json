@@ -7,7 +7,7 @@
   "type": "frontend",
   "entry": {
     "frontend": "index.ts",
-    "frontendBundle": "dist/index.js"
+    "frontendBundle": "dist/index.html"
   },
   "activation": {
     "keywords": ["calc", "calculator", "math"],

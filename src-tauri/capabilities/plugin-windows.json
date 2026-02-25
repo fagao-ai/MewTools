@@ -1,0 +1,12 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "plugin-windows",
+  "description": "Capability for plugin WebviewWindows",
+  "windows": ["plugin-*"],
+  "permissions": [
+    "core:default",
+    "core:webview:allow-print",
+    "clipboard-manager:allow-read-text",
+    "clipboard-manager:allow-write-text"
+  ]
+}

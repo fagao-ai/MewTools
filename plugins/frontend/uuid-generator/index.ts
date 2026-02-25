@@ -1,13 +1,11 @@
-import UuidGenerator from './UuidGenerator.vue';
-import type { PluginAPI, PluginContext } from '../../../src/types/plugin';
+import { createApp } from 'vue'
+import UuidGenerator from './UuidGenerator.vue'
 
-export default function createPlugin(context: PluginContext): PluginAPI {
-  return {
-    manifest: context as any,
-    component: UuidGenerator,
+const app = createApp(UuidGenerator)
 
-    async onLoad() {
-      console.log('[UuidGenerator] Plugin loaded');
-    },
-  };
-}
+// Read initial query from URL params (passed by launcher)
+const params = new URLSearchParams(window.location.search)
+const initialQuery = params.get('query') || ''
+app.provide('initialQuery', initialQuery)
+
+app.mount('#app')
