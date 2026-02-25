@@ -34,7 +34,7 @@ fn mewplugin_mime(path: &std::path::Path) -> &'static str {
 
 /// Open a plugin in a new WebviewWindow
 #[tauri::command]
-fn open_plugin_window(
+async fn open_plugin_window(
     app: tauri::AppHandle,
     plugin_id: String,
     plugin_type: String,
@@ -43,14 +43,8 @@ fn open_plugin_window(
     resizable: bool,
     query: Option<String>,
 ) -> Result<(), String> {
-    let label = format!("plugin-{}", plugin_id);
-
-    // Close existing plugin window with the same label if any
-    if let Some(win) = app.get_webview_window(&label) {
-        let _ = win.close();
-        // Small delay to allow the window to close before reopening
-        std::thread::sleep(std::time::Duration::from_millis(50));
-    }
+    // Use unique label with timestamp to avoid conflicts
+    let label = format!("plugin-{}-{}", plugin_id, std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis());
 
     // Build URL with optional query param
     let query_str = urlencoding::encode(query.as_deref().unwrap_or(""));
@@ -60,15 +54,17 @@ fn open_plugin_window(
     );
     let url: tauri::Url = url_str.parse().map_err(|e| format!("Invalid URL: {}", e))?;
 
-    tauri::WebviewWindowBuilder::new(&app, &label, tauri::WebviewUrl::External(url))
-        .title(&plugin_id)
-        .inner_size(width, height)
-        .resizable(resizable)
-        .center()
-        .decorations(true)
-        .always_on_top(true)
-        .build()
-        .map_err(|e| e.to_string())?;
+    // Spawn window creation in a separate task to avoid blocking IPC
+    let app_clone = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tauri::WebviewWindowBuilder::new(&app_clone, &label, tauri::WebviewUrl::External(url))
+            .title(&plugin_id)
+            .inner_size(width, height)
+            .resizable(resizable)
+            .decorations(true)
+            .build()
+            .ok();
+    });
 
     Ok(())
 }
@@ -134,7 +130,22 @@ pub fn run() {
                 .next()
                 .unwrap_or("");
 
-            let plugins_dir = app.app_handle().path().app_data_dir().unwrap().join("plugins");
+            // Determine plugins directory based on build mode
+            let plugins_dir = if cfg!(debug_assertions) {
+                // Development mode: use project directory
+                let current_dir = std::env::current_dir()
+                    .unwrap_or_else(|_| std::path::PathBuf::from("."));
+                let project_root = if current_dir.ends_with("src-tauri") {
+                    current_dir.parent().unwrap().to_path_buf()
+                } else {
+                    current_dir
+                };
+                project_root.join("plugins")
+            } else {
+                // Production mode: use app data directory
+                app.app_handle().path().app_data_dir().unwrap().join("plugins")
+            };
+
             let file_path = plugins_dir.join(rel_path);
             let mime = mewplugin_mime(&file_path);
 
@@ -157,7 +168,7 @@ pub fn run() {
                 .expect("Failed to get app data directory");
 
             // Determine plugins directory based on environment
-            let plugins_dir = if false {
+            let plugins_dir = if cfg!(debug_assertions) {
                 // Development mode: use project directory (parent of src-tauri)
                 let current_dir = std::env::current_dir()
                     .expect("Failed to get current directory");
