@@ -39,3 +39,6 @@ target/
 *.swp
 *.swo
 *~
+
+# Git worktrees
+.worktrees/
