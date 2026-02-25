@@ -8,10 +8,11 @@
       >
         <span
           v-if="hasFoldingIcon && hasFoldingIcon(index)"
-          class="material-symbols-outlined folding-icon"
+          class="folding-icon"
           @click.stop="emit('toggleFold', index)"
         >
-          {{ getFoldingIcon && getFoldingIcon(index) || 'arrow_drop_down' }}
+          <svg v-if="getFoldingIcon?.(index) === 'arrow_drop_down'" class="icon" viewBox="0 0 24 24" fill="currentColor"><path d="M16.59 8.59L12 13.17 7.41 8.59 6 10l6 6 6-6z"/></svg>
+          <svg v-else class="icon" viewBox="0 0 24 24" fill="currentColor"><path d="M12 8l-6 6 1.41 1.41L12 10.83l4.59 4.58L18 14z"/></svg>
         </span>
         <span class="line-number">{{ index + 1 }}</span>
       </div>
@@ -79,11 +80,20 @@ function onLineClick(lineNumber: number) {
 }
 
 .folding-icon {
-  font-size: 14px;
+  width: 14px;
+  height: 14px;
   color: rgba(255, 255, 255, 0.12);
   cursor: pointer;
   transition: color 0.2s ease, transform 0.2s ease;
   user-select: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.folding-icon .icon {
+  width: 12px;
+  height: 12px;
 }
 
 .line-number-row:hover .folding-icon {

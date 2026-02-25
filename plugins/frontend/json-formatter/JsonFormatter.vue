@@ -4,24 +4,24 @@
       <!-- Floating toolbar -->
       <div class="floating-toolbar">
         <button class="toolbar-btn" @click="format" title="Format JSON (Ctrl+L)">
-          <span class="material-symbols-outlined">auto_fix_high</span>
+          <svg class="icon" viewBox="0 0 24 24" fill="currentColor"><path d="M7.5 5.6L10 7 8.6 4.5 10 2 7.5 3.4 5 2 6.4 4.5 5 7zM19 2l-1.4 2.5L15 2l2.5 1.4L19 2zm-5.66 7.5L12 10.84 10.66 9.5 9.32 10.84 10.66 12.18 9.5 13.34 10.84 14.68 12.18 13.34 13.5 14.68 14.84 13.34 13.5 12.18 14.84 10.84zM21 13v-2c0-.55-.45-1-1-1h-2V8c0-.55-.45-1-1-1s-1 .45-1 1v2h-2c-.55 0-1 .45-1 1v2c0 .55.45 1 1 1h2v2c0 .55.45 1 1 1s1-.45 1-1v-2h2c.55 0 1-.45 1-1zM9 18c0 .55-.45 1-1 1H5c-.55 0-1-.45-1-1s.45-1 1-1h3c.55 0 1 .45 1 1zm0-3c0 .55-.45 1-1 1H5c-.55 0-1-.45-1-1s.45-1 1-1h3c.55 0 1 .45 1 1zm0-3c0 .55-.45 1-1 1H5c-.55 0-1-.45-1-1s.45-1 1-1h3c.55 0 1 .45 1 1zm6 0c0 .55-.45 1-1 1h-6c-.55 0-1-.45-1-1s.45-1 1-1h6c.55 0 1 .45 1 1zm0 3c0 .55-.45 1-1 1h-6c-.55 0-1-.45-1-1s.45-1 1-1h6c.55 0 1 .45 1 1zm0 3c0 .55-.45 1-1 1h-6c-.55 0-1-.45-1-1s.45-1 1-1h6c.55 0 1 .45 1 1z"/></svg>
         </button>
         <button class="toolbar-btn" @click="minify" title="Minify JSON">
-          <span class="material-symbols-outlined">compress</span>
+          <svg class="icon" viewBox="0 0 24 24" fill="currentColor"><path d="M4 11h6v2H4zm0-4h12v2H4zm0 8h8v2H4zm10 0h6v2h-6z"/></svg>
         </button>
         <div class="toolbar-divider"></div>
         <button class="toolbar-btn" @click="expandAll" title="Expand All">
-          <span class="material-symbols-outlined">unfold_more</span>
+          <svg class="icon" viewBox="0 0 24 24" fill="currentColor"><path d="M16.59 8.59L12 13.17 7.41 8.59 6 10l6 6 6-6z"/></svg>
         </button>
         <button class="toolbar-btn" @click="collapseAll" title="Collapse All">
-          <span class="material-symbols-outlined">unfold_less</span>
+          <svg class="icon" viewBox="0 0 24 24" fill="currentColor"><path d="M12 8l-6 6 1.41 1.41L12 10.83l4.59 4.58L18 14z"/></svg>
         </button>
         <button class="toolbar-btn" @click="sort" title="Sort Keys">
-          <span class="material-symbols-outlined">sort_by_alpha</span>
+          <svg class="icon" viewBox="0 0 24 24" fill="currentColor"><path d="M14.94 4.66h-4.72l2.36-2.36zm-4.69 14.71h4.66l-2.33 2.33zM6.1 6.27L1.6 17.73h1.84l.92-2.45h5.11l.92 2.45h1.84L7.74 6.27H6.1zm-1.13 7.37l1.94-5.18 1.94 5.18H4.97zm10.76 2.5h6.12v1.59h-8.53v-1.29l5.92-8.56h-5.88v-1.6h8.3v1.26l-5.93 8.6z"/></svg>
         </button>
         <div class="toolbar-divider"></div>
         <button class="toolbar-btn" @click="copyToClipboard" title="Copy to Clipboard">
-          <span class="material-symbols-outlined">content_copy</span>
+          <svg class="icon" viewBox="0 0 24 24" fill="currentColor"><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></svg>
         </button>
       </div>
 
@@ -40,7 +40,8 @@
     <div class="status-bar">
       <div class="status-left">
         <span class="status-item" :class="{ 'status-error': !isValid }">
-          <span class="material-symbols-outlined">{{ isValid ? 'check_circle' : 'error' }}</span>
+          <svg v-if="isValid" class="status-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/></svg>
+          <svg v-else class="status-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>
           {{ isValid ? 'Valid JSON' : 'Invalid JSON' }}
         </span>
       </div>
@@ -321,8 +322,9 @@ watch(() => props.query, (newQuery) => {
   color: rgba(255, 255, 255, 0.95);
 }
 
-.toolbar-btn .material-symbols-outlined {
-  font-size: 18px;
+.toolbar-btn .icon {
+  width: 18px;
+  height: 18px;
 }
 
 .toolbar-divider {
@@ -374,8 +376,9 @@ watch(() => props.query, (newQuery) => {
   color: rgba(239, 68, 68, 0.8);
 }
 
-.status-item .material-symbols-outlined {
-  font-size: 14px;
+.status-item .status-icon {
+  width: 14px;
+  height: 14px;
 }
 
 .status-divider {
@@ -429,20 +432,23 @@ watch(() => props.query, (newQuery) => {
 </style>
 
 <style>
-/* Global Material Symbols font support */
-.material-symbols-outlined {
-  font-family: 'Material Symbols Outlined';
-  font-weight: normal;
-  font-style: normal;
-  font-size: 24px;
-  line-height: 1;
-  letter-spacing: normal;
-  text-transform: none;
-  display: inline-block;
-  white-space: nowrap;
-  word-wrap: normal;
-  direction: ltr;
-  font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+/* CSS Reset */
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+body {
+  background: #05040a;
 }
 
 /* CodeMirror Custom Styles */
