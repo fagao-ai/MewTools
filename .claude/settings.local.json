@@ -15,7 +15,14 @@
       "Bash(curl:*)",
       "Bash(pnpm exec:*)",
       "Bash(cargo check:*)",
-      "Bash(grep:*)"
+      "Bash(grep:*)",
+      "Bash(cat:*)",
+      "Bash(cp:*)",
+      "Bash(tail:*)",
+      "mcp__primevue__suggest_component",
+      "mcp__primevue__get_component",
+      "mcp__primevue__get_example",
+      "mcp__primevue__get_component_props"
     ]
   }
 }

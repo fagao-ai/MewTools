@@ -51,12 +51,15 @@
 
             <div class="form-group">
               <label>Object Key</label>
-              <input
+              <Select
+                ref="objectKeySelect"
                 v-model="objectKey"
-                type="text"
+                editable
+                :options="selectedConfig?.prefixes || []"
                 placeholder="folder/file.pdf"
-                class="input"
-                @keyup.enter="downloadFile"
+                :fluid="true"
+                class="object-key-select"
+                empty-message="No prefixes configured"
               />
             </div>
 
@@ -226,6 +229,27 @@
                 </label>
               </div>
 
+              <!-- Prefix management -->
+              <div class="form-group">
+                <label>Key Prefixes <span class="label-hint">（下载时可快速选择）</span></label>
+                <div v-if="editingForm.prefixes?.length" class="prefix-list">
+                  <div v-for="(prefix, i) in editingForm.prefixes" :key="i" class="prefix-tag">
+                    <span class="prefix-tag-text">{{ prefix }}</span>
+                    <button @click="removePrefix(i)" class="prefix-tag-remove" title="Remove">×</button>
+                  </div>
+                </div>
+                <div class="prefix-add-row">
+                  <input
+                    v-model="newPrefix"
+                    type="text"
+                    placeholder="e.g. docs/"
+                    class="input"
+                    @keyup.enter="addPrefix"
+                  />
+                  <button @click="addPrefix" class="btn-add-prefix">Add</button>
+                </div>
+              </div>
+
               <div class="form-actions">
                 <button v-if="editingConfig" @click="updateConfig" class="btn-primary">
                   <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
@@ -284,11 +308,12 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, watch, onMounted, nextTick } from 'vue';
 import { open } from '@tauri-apps/plugin-dialog';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { downloadDir, documentDir, desktopDir } from '@tauri-apps/api/path';
 import type { PluginContext } from '@mewtools/plugin-sdk';
+import Select from 'primevue/select';
 
 const props = defineProps<{
   context: PluginContext;
@@ -304,7 +329,10 @@ interface OssConfig {
   accessKeySecret: string;
   region?: string;
   enableVirtualHostStyle?: boolean;
+  prefixes?: string[];
 }
+
+const objectKeySelect = ref<any>(null);
 
 const savedConfigs = ref<OssConfig[]>([]);
 const selectedConfigId = ref<string | null>(null);
@@ -317,6 +345,7 @@ const progressText = ref('');
 // Config Manager state
 const showConfigManager = ref(false);
 const editingConfig = ref<OssConfig | null>(null);
+const newPrefix = ref('');
 const editingForm = ref<OssConfig>({
   id: '',
   name: '',
@@ -327,10 +356,20 @@ const editingForm = ref<OssConfig>({
   accessKeySecret: '',
   region: 'us-east-1',
   enableVirtualHostStyle: false,
+  prefixes: [],
 });
 
 const selectedConfig = computed(() => {
   return savedConfigs.value.find(c => c.id === selectedConfigId.value) || null;
+});
+
+// Auto-select first prefix when config changes
+watch(selectedConfig, (config) => {
+  if (config?.prefixes?.length) {
+    objectKey.value = config.prefixes[0];
+  } else {
+    objectKey.value = '';
+  }
 });
 
 const canDownload = computed(() => {
@@ -339,6 +378,10 @@ const canDownload = computed(() => {
 
 onMounted(async () => {
   await loadSavedConfigs();
+  savePath.value = await downloadDir();
+  await nextTick();
+  // Focus the editable input inside the Select component
+  objectKeySelect.value?.$el?.querySelector('input')?.focus();
 });
 
 const loadSavedConfigs = async () => {
@@ -380,6 +423,7 @@ const closeConfigManager = () => {
 
 const resetEditingForm = () => {
   editingConfig.value = null;
+  newPrefix.value = '';
   editingForm.value = {
     id: '',
     name: '',
@@ -390,6 +434,7 @@ const resetEditingForm = () => {
     accessKeySecret: '',
     region: 'us-east-1',
     enableVirtualHostStyle: false,
+    prefixes: [],
   };
 };
 
@@ -418,7 +463,7 @@ const addConfig = () => {
 
 const startEdit = (config: OssConfig) => {
   editingConfig.value = config;
-  editingForm.value = { ...config };
+  editingForm.value = { ...config, prefixes: [...(config.prefixes || [])] };
 };
 
 const updateConfig = () => {
@@ -436,6 +481,20 @@ const updateConfig = () => {
 
 const cancelEdit = () => {
   resetEditingForm();
+};
+
+const addPrefix = () => {
+  const val = newPrefix.value.trim();
+  if (!val) return;
+  if (!editingForm.value.prefixes) editingForm.value.prefixes = [];
+  if (!editingForm.value.prefixes.includes(val)) {
+    editingForm.value.prefixes.push(val);
+  }
+  newPrefix.value = '';
+};
+
+const removePrefix = (index: number) => {
+  editingForm.value.prefixes?.splice(index, 1);
 };
 
 const deleteConfig = (id: string) => {
@@ -489,8 +548,6 @@ const selectSavePath = async () => {
       await window.setAlwaysOnTop(false);
     }
 
-    props.context.ui.setAutoHide(false);
-
     try {
       const selected = await open({
         directory: true,
@@ -505,12 +562,10 @@ const selectSavePath = async () => {
       if (wasAlwaysOnTop) {
         await window.setAlwaysOnTop(true);
       }
-      props.context.ui.setAutoHide(true);
     }
   } catch (error: any) {
     console.error('[OSS] Failed to select path:', error);
     props.context.ui.notify(`Failed to open folder dialog: ${error.message}`, 'error');
-    props.context.ui.setAutoHide(true);
   }
 };
 
@@ -563,6 +618,7 @@ const formatFileSize = (bytes: number): string => {
 <style scoped>
 .oss-downloader {
   width: 100%;
+  height: 100%;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -1188,7 +1244,141 @@ const formatFileSize = (bytes: number): string => {
   color: #ef4444;
 }
 
-/* Modal transitions */
+/* PrimeVue Select overrides to match dark theme */
+:deep(.object-key-select.p-select) {
+  width: 100%;
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  transition: all 0.2s;
+}
+:deep(.object-key-select.p-select:not(.p-disabled):hover) {
+  border-color: rgba(139, 92, 246, 0.5);
+}
+:deep(.object-key-select.p-select.p-focus) {
+  border-color: rgba(139, 92, 246, 0.5);
+  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.1);
+  outline: none;
+}
+:deep(.object-key-select .p-select-label),
+:deep(.object-key-select .p-select-label.p-placeholder),
+:deep(.object-key-select input) {
+  padding: 10px 12px;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.9);
+  background: transparent;
+  border: none;
+  outline: none;
+}
+:deep(.object-key-select .p-select-label.p-placeholder) {
+  color: rgba(255, 255, 255, 0.3);
+}
+:deep(.object-key-select .p-select-dropdown) {
+  color: rgba(255, 255, 255, 0.4);
+}
+:deep(.p-select-overlay) {
+  background: #1e1b4b;
+  border: 1px solid rgba(139, 92, 246, 0.3);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+}
+:deep(.p-select-option) {
+  padding: 8px 12px;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.8);
+  border-radius: 4px;
+  margin: 2px 4px;
+}
+:deep(.p-select-option:hover),
+:deep(.p-select-option.p-focus) {
+  background: rgba(139, 92, 246, 0.2);
+  color: white;
+}
+:deep(.p-select-option.p-selected) {
+  background: rgba(139, 92, 246, 0.3);
+  color: white;
+}
+:deep(.p-select-empty-message) {
+  padding: 8px 12px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.3);
+}
+
+/* Prefix management */
+.label-hint {
+  font-size: 11px;
+  font-weight: 400;
+  color: rgba(255, 255, 255, 0.3);
+  margin-left: 4px;
+}
+.prefix-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.prefix-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px 4px 10px;
+  background: rgba(139, 92, 246, 0.15);
+  border: 1px solid rgba(139, 92, 246, 0.3);
+  border-radius: 6px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.8);
+}
+.prefix-tag-text {
+  font-family: monospace;
+}
+.prefix-tag-remove {
+  width: 16px;
+  height: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  color: rgba(255, 255, 255, 0.4);
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
+  border-radius: 3px;
+  padding: 0;
+  transition: all 0.15s;
+}
+.prefix-tag-remove:hover {
+  color: #ef4444;
+  background: rgba(239, 68, 68, 0.1);
+}
+.prefix-add-row {
+  display: flex;
+  gap: 8px;
+}
+.prefix-add-row .input {
+  flex: 1;
+  font-family: monospace;
+  font-size: 12px;
+}
+.btn-add-prefix {
+  flex-shrink: 0;
+  padding: 10px 14px;
+  background: rgba(139, 92, 246, 0.15);
+  border: 1px solid rgba(139, 92, 246, 0.3);
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.8);
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.btn-add-prefix:hover {
+  background: rgba(139, 92, 246, 0.25);
+  border-color: rgba(139, 92, 246, 0.5);
+  color: white;
+}
+
+
 .modal-enter-active,
 .modal-leave-active {
   transition: all 0.2s ease;
