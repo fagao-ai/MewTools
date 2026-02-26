@@ -62,6 +62,7 @@ async fn open_plugin_window(
             .inner_size(width, height)
             .resizable(resizable)
             .decorations(true)
+            .title_bar_style(tauri::TitleBarStyle::Overlay)
             .build()
             .ok();
     });

@@ -152,6 +152,8 @@ function updateDisplay() {
   height: 100%;
   display: flex;
   flex-direction: column;
+  background: linear-gradient(135deg, #1e1b4b 0%, #111827 100%);
+  box-sizing: border-box;
 }
 
 /* Hero Section */

@@ -120,6 +120,8 @@ onMounted(() => {
   gap: 16px;
   height: 100%;
   overflow-y: auto;
+  background: linear-gradient(135deg, #1e1b4b 0%, #111827 100%);
+  box-sizing: border-box;
 }
 
 /* Hero Section */

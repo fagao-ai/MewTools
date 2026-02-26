@@ -10,13 +10,19 @@
     "frontendBundle": "dist/index.html"
   },
   "activation": {
-    "keywords": ["calc", "calculator", "math"],
+    "keywords": [
+      "calc",
+      "calculator",
+      "math"
+    ],
     "autoload": true,
-    "triggers": ["="]
+    "triggers": [
+      "="
+    ]
   },
   "ui": {
-    "width": 400,
-    "height": 500,
+    "width": 700,
+    "height": 800,
     "resizable": false
   }
 }

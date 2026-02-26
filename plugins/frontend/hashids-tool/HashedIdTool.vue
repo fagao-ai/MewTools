@@ -44,13 +44,17 @@
       <div class="input-section">
         <div class="section-header">
           <span>{{ mode === 'encode' ? 'Input IDs' : 'Input Hash' }}</span>
-          <button @click="pasteFromClipboard" class="btn-small">Paste</button>
+          <button
+            @click="pasteFromClipboard"
+            class="btn-small"
+          >Paste</button>
         </div>
         <textarea
           v-model="input"
           :placeholder="mode === 'encode' ? 'Enter numeric IDs (one per line or comma-separated)\nExample: 1, 2, 3' : 'Enter hashed string\nExample: jR, k5'"
           class="textarea"
           spellcheck="false"
+          :autofocus="true"
           @input="process"
         ></textarea>
       </div>
@@ -58,7 +62,11 @@
       <div class="output-section">
         <div class="section-header">
           <span>{{ mode === 'encode' ? 'Hashed Output' : 'Decoded IDs' }}</span>
-          <button v-if="output" @click="copyOutput" class="btn-small">Copy</button>
+          <button
+            v-if="output"
+            @click="copyOutput"
+            class="btn-small"
+          >Copy</button>
         </div>
         <textarea
           v-model="output"
@@ -67,7 +75,10 @@
           class="textarea output"
           spellcheck="false"
         ></textarea>
-        <div v-if="error" class="error">{{ error }}</div>
+        <div
+          v-if="error"
+          class="error"
+        >{{ error }}</div>
       </div>
     </div>
 
@@ -84,7 +95,10 @@
       </div>
     </div>
 
-    <div v-if="copied" class="toast">Copied to clipboard!</div>
+    <div
+      v-if="copied"
+      class="toast"
+    >Copied to clipboard!</div>
   </div>
 </template>
 
@@ -99,7 +113,7 @@ interface Props {
 
 const props = defineProps<Props>();
 
-const mode = ref<'encode' | 'decode'>('encode');
+const mode = ref<'encode' | 'decode'>('decode');
 const input = ref('');
 const output = ref('');
 const error = ref('');
@@ -229,6 +243,8 @@ onMounted(() => {
   height: 100%;
   padding: 12px;
   gap: 12px;
+  background: linear-gradient(135deg, #1e1b4b 0%, #111827 100%);
+  box-sizing: border-box;
 }
 
 .settings-section {
@@ -454,6 +470,7 @@ onMounted(() => {
     opacity: 0;
     transform: translateX(-50%) translateY(20px);
   }
+
   to {
     opacity: 1;
     transform: translateX(-50%) translateY(0);
