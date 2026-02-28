@@ -1,0 +1,24 @@
+{
+  "id": "system-info",
+  "name": "System Information",
+  "version": "1.0.0",
+  "author": "MewTools",
+  "description": "Get system information",
+  "type": "backend",
+  "entry": {
+    "backend": "system_info"
+  },
+  "process": {
+    "mode": "ephemeral",
+    "timeout": 30
+  },
+  "activation": {
+    "keywords": ["system", "info", "os", "sysinfo"],
+    "autoload": false
+  },
+  "permissions": {
+    "process": false,
+    "clipboard": false,
+    "shell": false
+  }
+}

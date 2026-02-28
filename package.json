@@ -9,10 +9,11 @@
     "build": "vue-tsc --noEmit && vite build",
     "build:sdk": "pnpm --filter @mewtools/plugin-sdk build",
     "build:plugins": "tsx scripts/build-plugins.ts",
+    "stage:plugins": "tsx scripts/stage-plugins.ts",
     "build:all": "pnpm build:sdk && pnpm build:plugins && pnpm build",
     "migrate:plugins": "tsx scripts/migrate-plugins.ts",
     "preview": "vite preview",
-    "tauri": "tauri"
+    "tauri": "node scripts/tauri-wrapper.mjs"
   },
   "dependencies": {
     "@heroicons/vue": "^2.2.0",

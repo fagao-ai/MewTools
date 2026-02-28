@@ -1,0 +1,33 @@
+{
+  "id": "json-formatter",
+  "name": "JSON Formatter",
+  "version": "1.0.0",
+  "author": "MewTools",
+  "description": "JSON formatter with search, replace, and regex support",
+  "type": "frontend",
+  "entry": {
+    "frontend": "index.ts",
+    "frontendBundle": "dist/index.html"
+  },
+  "activation": {
+    "keywords": [
+      "json",
+      "format",
+      "validate",
+      "minify",
+      "search",
+      "replace",
+      "regex",
+      "find"
+    ],
+    "autoload": true
+  },
+  "permissions": {
+    "clipboard": true
+  },
+  "ui": {
+    "width": 750,
+    "height": 650,
+    "resizable": true
+  }
+}

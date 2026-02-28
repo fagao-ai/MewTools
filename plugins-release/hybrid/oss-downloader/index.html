@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OSS Downloader</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; overflow: hidden; }
+    #app { width: 100vw; height: 100vh; }
+
+    /* Toast notifications */
+    .mew-toast-container {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+    }
+    .mew-toast {
+      padding: 10px 16px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 500;
+      color: white;
+      opacity: 1;
+      transition: opacity 0.3s ease;
+      max-width: 300px;
+      pointer-events: auto;
+    }
+    .mew-toast.success { background: rgba(34, 197, 94, 0.9); }
+    .mew-toast.error { background: rgba(239, 68, 68, 0.9); }
+    .mew-toast.info { background: rgba(59, 130, 246, 0.9); }
+    .mew-toast.warning { background: rgba(245, 158, 11, 0.9); }
+    .mew-toast.fade-out { opacity: 0; }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <div id="toast-container" class="mew-toast-container"></div>
+  <script type="module" src="./index.ts"></script>
+</body>
+</html>

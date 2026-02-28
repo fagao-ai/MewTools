@@ -308,15 +308,28 @@ function toggle() {
 
 async function openPluginManager() {
   managerVisible.value = true;
-  hide();
+  visible.value = false;
+  query.value = '';
 
-  await appWindow.setSize(new LogicalSize(1200, 800));
-  await appWindow.center();
+  try {
+    await appWindow.setSize(new LogicalSize(1200, 800));
+    await appWindow.center();
+    await appWindow.show();
+    await appWindow.setFocus();
+  } catch (err) {
+    console.error('[QuickLauncher] Failed to open plugin manager window state:', err);
+  }
 }
 
 async function handleManagerClose() {
-  await appWindow.setSize(new LogicalSize(700, 500));
-  await appWindow.center();
+  try {
+    await appWindow.setSize(new LogicalSize(700, 500));
+    await appWindow.center();
+  } catch (err) {
+    console.error('[QuickLauncher] Failed to restore launcher window state:', err);
+  }
+
+  await show();
 }
 
 function handleShowEvent() {

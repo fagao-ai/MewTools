@@ -1,0 +1,22 @@
+{
+  "id": "example-calculator",
+  "name": "Calculator",
+  "version": "1.0.0",
+  "author": "MewTools",
+  "description": "Simple calculator for basic arithmetic operations",
+  "type": "frontend",
+  "entry": {
+    "frontend": "index.ts",
+    "frontendBundle": "dist/index.html"
+  },
+  "activation": {
+    "keywords": ["calc", "calculator", "math"],
+    "autoload": true,
+    "triggers": ["="]
+  },
+  "ui": {
+    "width": 400,
+    "height": 500,
+    "resizable": false
+  }
+}

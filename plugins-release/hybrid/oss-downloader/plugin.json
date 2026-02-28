@@ -1,0 +1,31 @@
+{
+  "id": "oss-downloader",
+  "name": "OSS Downloader",
+  "version": "1.0.0",
+  "author": "MewTools",
+  "description": "Download files from Aliyun OSS with configurable credentials",
+  "type": "hybrid",
+  "entry": {
+    "frontend": "index.ts",
+    "frontendBundle": "dist/index.js",
+    "backend": "oss_downloader"
+  },
+  "activation": {
+    "keywords": ["oss", "download", "aliyun", "对象存储"],
+    "autoload": false
+  },
+  "permissions": {
+    "filesystem": {
+      "read": ["**/*"],
+      "write": ["**/*"]
+    },
+    "network": {
+      "allow": ["*"]
+    }
+  },
+  "ui": {
+    "width": 700,
+    "height": 600,
+    "resizable": true
+  }
+}
