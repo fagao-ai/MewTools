@@ -11,6 +11,14 @@ export function focusSearchInput(): void {
   searchInput?.focus();
 }
 
+export function blurSearchInput(): void {
+  searchInput?.blur();
+}
+
+export function selectSearchInput(length: number): void {
+  searchInput?.setSelection(0, Math.max(0, length));
+}
+
 export function requestSearchFocus(): void {
   inputFocusTick.update((tick) => tick + 1);
 }

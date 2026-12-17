@@ -9,7 +9,7 @@
 - **自定义协议**：`mewtools-plugin://<plugin-id>/` 安全加载本地资源
 - **兼容 API**：`window.mewtools` / `window.utools` / `window.ztools`
 - **Sidecar**：preload.js 按需拉起 Bun/Node，JSON-RPC 通信
-- **持久化**：`redb` 文档数据库，按插件隔离
+- **持久化**：`redb` 文档数据库，支持文档、键值存储与附件，按插件隔离
 
 ## 开发
 
@@ -28,6 +28,14 @@ nsh check
 nsh test
 ```
 
+## ZTools 兼容性
+
+兼容 API 清单与扫描方式见 [`docs/ztools-compatibility.md`](./docs/ztools-compatibility.md)。可用下面的命令扫描一批本地插件：
+
+```sh
+node scripts/scan-ztools-compat.mjs /path/to/plugins
+```
+
 ## 打包
 
 ```sh
@@ -44,3 +52,4 @@ nsh package --target linux
 - `ext/mewtools-native/` — Rust 原生模块
 - `plugins/` — 示例插件
 - `runtime/preload-host.js` — Sidecar 运行时
+- `runtime/plugin-bridge.js` — 注入插件 WebView 的 uTools/ZTools 兼容桥接脚本

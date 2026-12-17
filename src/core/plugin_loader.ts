@@ -3,6 +3,8 @@ import { DocumentStore, System } from "mewtools-native";
 import type { InstalledPlugin } from "../types";
 import { plugins } from "./state";
 
+const iconCache = new Map<string, string | undefined>();
+
 export function dataDirectory(): string {
   if (process.dataDir) return process.dataDir;
   return `${homedir()}/.mewtools/data`;
@@ -14,6 +16,7 @@ export function initDataDirectory(): void {
 
 export async function loadPlugins(): Promise<void> {
   initDataDirectory();
+  iconCache.clear();
   const root = `${homedir()}/.mewtools/plugins`;
   System.setPluginRoot(root);
   System.installBundledPlugins(root);
@@ -40,6 +43,20 @@ export function pluginMain(plugin: InstalledPlugin): string | undefined {
 export function pluginPreload(plugin: InstalledPlugin): string | undefined {
   const preload = plugin.manifest.preload?.trim();
   return preload ? preload : undefined;
+}
+
+export function pluginIcon(plugin: InstalledPlugin): string | undefined {
+  if (iconCache.has(plugin.id)) return iconCache.get(plugin.id);
+  let value: string | undefined;
+  try {
+    const logo = plugin.manifest.logo?.trim() || "logo.png";
+    const url = System.pluginAssetDataUrl(plugin.id, logo);
+    value = url || undefined;
+  } catch {
+    value = undefined;
+  }
+  iconCache.set(plugin.id, value);
+  return value;
 }
 
 export function isRemoteMain(main: string | undefined): boolean {

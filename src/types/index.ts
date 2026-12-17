@@ -8,9 +8,11 @@ export interface SearchItem {
   type: SearchItemType;
   pluginId?: string;
   cmd?: string;
+  cmdType?: string;
   path?: string;
   exec?: string;
   value?: string;
+  payload?: unknown;
   icon?: string;
 }
 
@@ -27,9 +29,21 @@ export interface PluginManifest {
 export interface PluginFeature {
   code: string;
   type?: string;
-  cmds: (string | { label?: string; type?: string })[];
+  cmds: (string | PluginCommandOption)[];
   explain?: string;
   icon?: string;
+}
+
+export interface PluginCommandOption {
+  label?: string;
+  type?: string;
+  match?: string;
+  regex?: string;
+  exclude?: string;
+  extensions?: string[];
+  fileType?: "file" | "directory";
+  minLength?: number;
+  maxLength?: number;
 }
 
 export interface InstalledPlugin {
@@ -42,6 +56,13 @@ export interface ClipboardItem {
   id: string;
   text: string;
   ts: number;
+}
+
+export interface ClipboardFile {
+  path: string;
+  name: string;
+  isDirectory: boolean;
+  isFile: boolean;
 }
 
 export interface BridgeMessage {

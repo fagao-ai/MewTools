@@ -1,6 +1,7 @@
 //! Mewtools native layer: plugin WebViews, persistence and OS capabilities.
 
 mod app_discovery;
+mod dialogs;
 mod document_store;
 mod plugins;
 mod sidecar;
@@ -42,6 +43,158 @@ impl System {
     /// Returns launchable applications found on the current OS.
     pub fn scan_apps() -> String {
         serde_json::to_string(&app_discovery::scan_apps()).unwrap_or_else(|_| "[]".into())
+    }
+
+    /// Whether the app runs as a development build.
+    pub fn is_dev() -> bool {
+        nsh_core::element::app_info()
+            .map(|info| info.development)
+            .unwrap_or(cfg!(debug_assertions))
+    }
+
+    /// Returns a standard user directory by Electron/uTools name.
+    pub fn get_path(name: String) -> String {
+        system_bridge::get_path(&name).unwrap_or_default()
+    }
+
+    /// Returns the directory containing the running executable.
+    pub fn app_path() -> String {
+        system_bridge::app_path()
+    }
+
+    /// Returns OS, user and app information as JSON.
+    pub fn system_info() -> String {
+        let app = nsh_core::element::app_info();
+        let version = app
+            .as_ref()
+            .and_then(|info| info.version.clone())
+            .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string());
+        let is_dev = app
+            .as_ref()
+            .map(|info| info.development)
+            .unwrap_or(cfg!(debug_assertions));
+        system_bridge::system_info(&version, is_dev).to_string()
+    }
+
+    /// Reads the current file manager folder, falling back to cwd.
+    pub fn current_folder_path() -> String {
+        system_bridge::current_folder_path()
+    }
+
+    /// Returns the pointer position in screen coordinates as JSON.
+    pub fn cursor_position() -> String {
+        let (x, y) = system_bridge::cursor_position();
+        serde_json::json!({ "x": x, "y": y }).to_string()
+    }
+
+    /// Returns the clipboard image as a PNG data URL.
+    pub fn clipboard_image() -> String {
+        system_bridge::clipboard_image_data_url()
+    }
+
+    /// Plays the system alert sound.
+    pub fn beep() {
+        system_bridge::beep();
+    }
+
+    /// Shows the native open dialog and returns picked paths as JSON.
+    pub async fn pick_paths(options: String) -> String {
+        let dialog = dialogs::open_dialog(&options);
+        match nsh_core::element::pick_paths(dialog).await {
+            Ok(Some(paths)) => {
+                let paths: Vec<String> = paths
+                    .into_iter()
+                    .map(|path| path.to_string_lossy().to_string())
+                    .collect();
+                serde_json::json!({ "ok": true, "cancelled": false, "paths": paths }).to_string()
+            }
+            Ok(None) => {
+                serde_json::json!({ "ok": true, "cancelled": true, "paths": [] }).to_string()
+            }
+            Err(error) => serde_json::json!({
+                "ok": false,
+                "cancelled": false,
+                "paths": [],
+                "error": error,
+            })
+            .to_string(),
+        }
+    }
+
+    /// Shows the native save dialog and returns the chosen path as JSON.
+    pub async fn pick_save_path(options: String) -> String {
+        let dialog = dialogs::save_dialog(&options);
+        match nsh_core::element::pick_save_path(dialog).await {
+            Ok(Some(path)) => serde_json::json!({
+                "ok": true,
+                "cancelled": false,
+                "path": path.to_string_lossy(),
+            })
+            .to_string(),
+            Ok(None) => serde_json::json!({
+                "ok": true,
+                "cancelled": true,
+                "path": null,
+            })
+            .to_string(),
+            Err(error) => serde_json::json!({
+                "ok": false,
+                "cancelled": false,
+                "path": null,
+                "error": error,
+            })
+            .to_string(),
+        }
+    }
+
+    /// Moves a path to the OS trash.
+    pub async fn move_to_trash(path: String) -> bool {
+        nsh_core::element::move_to_trash(path).await.is_ok()
+    }
+
+    /// Picks a screen color and returns its hex/RGB values as JSON.
+    pub async fn pick_screen_color() -> String {
+        let Some(hsla) = nsh_core::element::pick_screen_color().await else {
+            return String::new();
+        };
+        let rgb = hsla.to_rgb();
+        let red = (rgb.r.clamp(0.0, 1.0) * 255.0).round() as u8;
+        let green = (rgb.g.clamp(0.0, 1.0) * 255.0).round() as u8;
+        let blue = (rgb.b.clamp(0.0, 1.0) * 255.0).round() as u8;
+        serde_json::json!({
+            "hex": format!("#{red:02X}{green:02X}{blue:02X}"),
+            "rgb": format!("rgb({red}, {green}, {blue})"),
+            "r": red,
+            "g": green,
+            "b": blue,
+        })
+        .to_string()
+    }
+
+    /// Captures the screen and returns a PNG data URL.
+    pub async fn screen_capture() -> String {
+        nsh_core::element::blocking(system_bridge::capture_screen)
+            .await
+            .unwrap_or_default()
+    }
+
+    /// Reads a file inside a plugin directory as a data URL.
+    pub fn plugin_asset_data_url(plugin_id: String, path: String) -> String {
+        let root = PLUGIN_ROOT.lock().ok().and_then(|value| value.clone());
+        let Some(root) = root else {
+            return String::new();
+        };
+        let Some(file) = plugins::safe_plugin_file(&root, &plugin_id, &path) else {
+            return String::new();
+        };
+        system_bridge::data_url_from_file(&file).unwrap_or_default()
+    }
+
+    /// Returns a file or application icon as a data URL.
+    pub async fn file_icon(path: String) -> String {
+        nsh_core::element::blocking(move || system_bridge::file_icon_data_url(&path))
+            .await
+            .unwrap_or_default()
     }
 
     /// Returns a plugin's `db`/`dbStorage` snapshot as JSON.
@@ -167,6 +320,31 @@ impl System {
         let keys: Vec<String> = key.split('+').map(str::trim).map(String::from).collect();
         system_bridge::send_keys(&keys);
     }
+
+    /// Moves the pointer to absolute screen coordinates.
+    pub fn mouse_move(x: f64, y: f64) -> bool {
+        system_bridge::mouse_move(x, y)
+    }
+
+    /// Clicks the left mouse button, optionally moving to screen coordinates first.
+    pub fn mouse_click(x: Option<f64>, y: Option<f64>) -> bool {
+        system_bridge::mouse_click(x, y)
+    }
+
+    /// Double-clicks the left mouse button, optionally moving first.
+    pub fn mouse_double_click(x: Option<f64>, y: Option<f64>) -> bool {
+        system_bridge::mouse_double_click(x, y)
+    }
+
+    /// Clicks the right mouse button, optionally moving first.
+    pub fn mouse_right_click(x: Option<f64>, y: Option<f64>) -> bool {
+        system_bridge::mouse_right_click(x, y)
+    }
+
+    /// Scrolls the mouse wheel; positive values move down or right.
+    pub fn mouse_scroll(delta_x: f64, delta_y: f64) -> bool {
+        system_bridge::mouse_scroll(delta_x, delta_y)
+    }
 }
 
 /// Persistent, plugin-isolated JSON document storage.
@@ -232,6 +410,18 @@ impl DocumentStore {
     pub fn storage_remove(namespace: String, key: String) -> bool {
         document_store::storage_remove(&namespace, &key).is_ok()
     }
+
+    /// Writes one plugin attachment document without revision handling.
+    pub fn attachment_put(namespace: String, key: String, value: String) -> bool {
+        let parsed: serde_json::Value =
+            serde_json::from_str(&value).unwrap_or(serde_json::Value::Null);
+        document_store::put(&namespace, &key, parsed).is_ok()
+    }
+
+    /// Removes one plugin attachment document.
+    pub fn attachment_remove(namespace: String, key: String) -> bool {
+        document_store::remove(&namespace, &key).is_ok()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Props)]
@@ -282,16 +472,65 @@ pub fn PluginWebView(props: PluginWebViewProps, cx: Scope<PluginWebViewEvent>) -
 }
 
 fn bridge_script(plugin_id: &str, dark: bool) -> String {
-    let snapshot = document_store::snapshot(plugin_id);
+    let app = nsh_core::element::app_info();
+    let app_version = app
+        .as_ref()
+        .and_then(|info| info.version.clone())
+        .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string());
+    let is_dev = app
+        .as_ref()
+        .map(|info| info.development)
+        .unwrap_or(cfg!(debug_assertions));
+    let mut snapshot = document_store::snapshot(plugin_id);
+    let mut paths = serde_json::Map::new();
+    for name in [
+        "home",
+        "appdata",
+        "userdata",
+        "temp",
+        "desktop",
+        "documents",
+        "downloads",
+        "pictures",
+        "music",
+        "videos",
+        "logs",
+        "data",
+        "cache",
+        "config",
+        "plugins",
+        "exe",
+    ] {
+        if let Some(value) = system_bridge::get_path(name) {
+            paths.insert(name.to_string(), serde_json::Value::String(value));
+        }
+    }
+    let (cursor_x, cursor_y) = system_bridge::cursor_position();
+    let runtime = serde_json::json!({
+        "paths": paths,
+        "appPath": system_bridge::app_path(),
+        "systemInfo": system_bridge::system_info(&app_version, is_dev),
+        "clipboardFiles": system_bridge::clipboard_files(),
+        "cursor": { "x": cursor_x, "y": cursor_y },
+        "currentFolder": "",
+        "displays": [],
+    });
+    if let Some(object) = snapshot.as_object_mut() {
+        object.insert("runtime".into(), runtime);
+    }
     let snapshot_json = serde_json::to_string(&snapshot)
         .unwrap_or_else(|_| "{}".into())
         .replace('<', "\\u003c");
     let plugin_id_json = serde_json::to_string(plugin_id).unwrap_or_else(|_| "\"\"".into());
+    let version_json =
+        serde_json::to_string(&app_version).unwrap_or_else(|_| "\"0.1.0\"".into());
     BRIDGE_JS
+        .replace("__MEW_VERSION__", &version_json)
+        .replace("__MEW_DEV__", if is_dev { "true" } else { "false" })
+        .replace("__MEW_OS_NAME__", os_name())
+        .replace("__MEW_DARK__", if dark { "true" } else { "false" })
         .replace("__PLUGIN_ID__", &plugin_id_json)
         .replace("__PLUGIN_DATA__", &snapshot_json)
-        .replace("__MEW_OS__", os_name())
-        .replace("__MEW_DARK__", if dark { "true" } else { "false" })
 }
 
 fn serve_plugin_resource(plugin_id: &str, request: WebResourceRequest) {
@@ -379,268 +618,7 @@ const fn os_name() -> &'static str {
     }
 }
 
-const BRIDGE_JS: &str = r#"
-(function () {
-  "use strict";
-  const PLUGIN_ID = __PLUGIN_ID__;
-  const INITIAL_DATA = __PLUGIN_DATA__;
-  window.__MEW_OS__ = "__MEW_OS__";
-  let currentDark = __MEW_DARK__;
-  const pending = new Map();
-  let sequence = 1;
-  let enterCallback = null;
-  let outCallback = null;
-  let subInputCallback = null;
-  let themeCallback = null;
-  let pendingEnter = null;
-  let pendingOut = null;
-
-  function post(message) {
-    if (window.nsh && typeof window.nsh.postMessage === "function") {
-      window.nsh.postMessage(JSON.stringify(message));
-    }
-  }
-
-  function rpc(method, args) {
-    return new Promise((resolve, reject) => {
-      const id = sequence++;
-      pending.set(id, { resolve, reject });
-      post({ id, method, args });
-    });
-  }
-
-  function deliver(message) {
-    if (message.id == null) {
-      window.__onHost && window.__onHost(message);
-      return;
-    }
-    const callback = pending.get(message.id);
-    if (!callback) return;
-    pending.delete(message.id);
-    if (message.error) callback.reject(new Error(message.error));
-    else callback.resolve(message.result);
-  }
-
-  window.addEventListener("message", (event) => {
-    try { deliver(typeof event.data === "string" ? JSON.parse(event.data) : event.data); }
-    catch (_) {}
-  });
-
-  function applyTheme(dark) {
-    currentDark = !!dark;
-    if (document.documentElement) {
-      document.documentElement.classList.toggle("dark", currentDark);
-      document.documentElement.style.setProperty("--mewtools-dark", currentDark ? "1" : "0");
-    }
-    if (typeof themeCallback === "function") themeCallback(currentDark);
-  }
-
-  window.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape") return;
-    setTimeout(() => {
-      if (!event.defaultPrevented) post({ method: "__escape", args: [] });
-    }, 0);
-  });
-
-  window.__onHost = function (message) {
-    if (!message || !message.method) return;
-    if (message.method === "__enter") {
-      if (typeof enterCallback === "function") queueMicrotask(() => enterCallback(message.payload));
-      else pendingEnter = message.payload;
-    } else if (message.method === "__out") {
-      if (typeof outCallback === "function") queueMicrotask(() => outCallback(message.payload));
-      else pendingOut = message.payload;
-    } else if (message.method === "__cmd") {
-      if (typeof enterCallback === "function") queueMicrotask(() => enterCallback(message.payload));
-      else pendingEnter = message.payload;
-    } else if (message.method === "__subInput") {
-      if (typeof subInputCallback === "function") {
-        subInputCallback({ text: message.text, value: message.text });
-      }
-    } else if (message.method === "__theme") {
-      applyTheme(message.dark);
-    } else if (message.method === "__dbSync") {
-      syncData(message.payload);
-    } else if (message.method === "__key") {
-      window.dispatchEvent(new KeyboardEvent("keydown", { key: message.key }));
-    }
-  };
-
-  if (location.protocol !== "mewtools-plugin:") {
-    const limited = Object.freeze({
-      getAppName: () => "Mewtools",
-      getAppVersion: () => "0.1.0",
-      isMacOs: () => window.__MEW_OS__ === "macos",
-      isMacOS: () => window.__MEW_OS__ === "macos",
-      isWindows: () => window.__MEW_OS__ === "windows",
-      isLinux: () => window.__MEW_OS__ === "linux",
-      isDarkColors: () => currentDark,
-      onThemeChange: (callback) => { themeCallback = typeof callback === "function" ? callback : null; return true; },
-    });
-    window.mewtools = limited;
-    Object.defineProperty(window, "utools", { value: limited, writable: false });
-    Object.defineProperty(window, "ztools", { value: limited, writable: false });
-    return;
-  }
-
-  const localDocs = new Map(Object.entries((INITIAL_DATA && INITIAL_DATA.docs) || {}));
-  const localStorageMap = new Map(Object.entries((INITIAL_DATA && INITIAL_DATA.storage) || {}));
-  const dirtyDocs = new Set();
-  const dirtyStorage = new Set();
-  function clone(value) {
-    return value === undefined ? undefined : JSON.parse(JSON.stringify(value));
-  }
-  function syncData(data) {
-    if (!data) return;
-    const docs = data.docs || {};
-    for (const key of Array.from(localDocs.keys())) {
-      if (!(key in docs) && !dirtyDocs.has(key)) localDocs.delete(key);
-    }
-    for (const entry of Object.entries(docs)) {
-      if (!dirtyDocs.has(entry[0])) localDocs.set(entry[0], entry[1]);
-    }
-    const storage = data.storage || {};
-    for (const key of Array.from(localStorageMap.keys())) {
-      if (!(key in storage) && !dirtyStorage.has(key)) localStorageMap.delete(key);
-    }
-    for (const entry of Object.entries(storage)) {
-      if (!dirtyStorage.has(entry[0])) localStorageMap.set(entry[0], entry[1]);
-    }
-  }
-  const db = {
-    put(document) {
-      if (!document || typeof document !== "object" || Array.isArray(document) || document._id == null) {
-        throw new Error("db.put requires a document with _id");
-      }
-      const id = String(document._id);
-      const previous = localDocs.get(id);
-      const previousRev = previous && typeof previous._rev === "number" ? previous._rev : 0;
-      const rev = previousRev + 1;
-      const stored = Object.assign({}, clone(document), { _id: id, _rev: rev });
-      localDocs.set(id, stored);
-      dirtyDocs.add(id);
-      post({ method: "dbPut", args: [stored] });
-      return { id, ok: true, rev };
-    },
-    get(id) {
-      const document = localDocs.get(String(id));
-      return document ? clone(document) : null;
-    },
-    remove(docOrId) {
-      const id = typeof docOrId === "string" ? docOrId : String((docOrId && docOrId._id) || "");
-      const previous = localDocs.get(id);
-      const previousRev = previous && typeof previous._rev === "number" ? previous._rev : 0;
-      localDocs.delete(id);
-      dirtyDocs.add(id);
-      post({ method: "dbRemove", args: [id] });
-      return { id, ok: true, rev: previousRev + 1 };
-    },
-    allDocs(prefix) {
-      const match = prefix == null ? "" : String(prefix);
-      const output = [];
-      for (const entry of localDocs.entries()) {
-        if (!match || entry[0].startsWith(match)) output.push(clone(entry[1]));
-      }
-      return output;
-    },
-  };
-  db.promises = {
-    put: (document) => Promise.resolve().then(() => db.put(document)),
-    get: (id) => Promise.resolve().then(() => db.get(id)),
-    remove: (docOrId) => Promise.resolve().then(() => db.remove(docOrId)),
-    allDocs: (prefix) => Promise.resolve().then(() => db.allDocs(prefix)),
-  };
-  const dbStorage = {
-    setItem(key, value) {
-      const name = String(key);
-      localStorageMap.set(name, clone(value));
-      dirtyStorage.add(name);
-      post({ method: "dbStoragePut", args: [name, value === undefined ? null : value] });
-    },
-    getItem(key) {
-      const name = String(key);
-      if (!localStorageMap.has(name)) return null;
-      const value = localStorageMap.get(name);
-      return value === undefined ? null : clone(value);
-    },
-    removeItem(key) {
-      const name = String(key);
-      localStorageMap.delete(name);
-      dirtyStorage.add(name);
-      post({ method: "dbStorageRemove", args: [name] });
-    },
-  };
-
-  const apis = {
-    getAppName: () => "Mewtools",
-    getAppVersion: () => "0.1.0",
-    getAppId: () => PLUGIN_ID,
-    isMacOs: () => window.__MEW_OS__ === "macos",
-    isMacOS: () => window.__MEW_OS__ === "macos",
-    isWindows: () => window.__MEW_OS__ === "windows",
-    isLinux: () => window.__MEW_OS__ === "linux",
-    isDarkColors: () => currentDark,
-    onPluginEnter(callback) {
-      enterCallback = typeof callback === "function" ? callback : null;
-      if (enterCallback && pendingEnter != null) {
-        const payload = pendingEnter;
-        pendingEnter = null;
-        queueMicrotask(() => enterCallback(payload));
-      }
-      return true;
-    },
-    onPluginReady(callback) {
-      return apis.onPluginEnter(callback);
-    },
-    onPluginOut(callback) {
-      outCallback = typeof callback === "function" ? callback : null;
-      if (outCallback && pendingOut != null) {
-        const payload = pendingOut;
-        pendingOut = null;
-        queueMicrotask(() => outCallback(payload));
-      }
-      return true;
-    },
-    onThemeChange(callback) {
-      themeCallback = typeof callback === "function" ? callback : null;
-      return true;
-    },
-    setSubInput(callback, placeholder, isFocus) {
-      subInputCallback = typeof callback === "function" ? callback : null;
-      return rpc("setSubInput", [placeholder == null ? "" : String(placeholder), isFocus !== false]);
-    },
-    removeSubInput() {
-      subInputCallback = null;
-      return rpc("removeSubInput", []);
-    },
-    setSubInputValue: (text) => rpc("setSubInputValue", [String(text == null ? "" : text)]),
-    hideMainWindow: () => rpc("hideMainWindow", []),
-    showMainWindow: () => rpc("showMainWindow", []),
-    setExpendHeight: (height) => rpc("setExpendHeight", [height]),
-    outPlugin: (isKill) => rpc("outPlugin", [isKill === true]),
-    db,
-    dbStorage,
-    copyText: (text) => rpc("copyText", [text]),
-    copyImage: (source) => rpc("copyImage", [source]),
-    copyFile: (path) => rpc("copyFiles", [[path]]),
-    copyFiles: (paths) => rpc("copyFiles", [Array.isArray(paths) ? paths : [paths]]),
-    getCopyedFiles: () => rpc("getCopyedFiles", []),
-    simulateKeyboardTap: (key, ...modifiers) => rpc("simulateKeyboardTap", [[key, ...modifiers].join("+")]),
-    pasteText: (text) => rpc("pasteText", [text]),
-    shellOpenExternal: (url) => rpc("shellOpenExternal", [url]),
-    shellOpenPath: (path) => rpc("shellOpenPath", [path]),
-    shellShowItemInFolder: (path) => rpc("shellShowItemInFolder", [path]),
-    showNotification: (body, options) => rpc("showNotification", [String(body == null ? "" : body), options && options.title ? String(options.title) : ""]),
-    preload: new Proxy({}, {
-      get: (_, method) => (...args) => rpc("preloadCall", [String(method), args]),
-    }),
-  };
-  apis.notify = apis.showNotification;
-  window.mewtools = Object.freeze(apis);
-  Object.defineProperty(window, "utools", { value: window.mewtools, writable: false });
-  Object.defineProperty(window, "ztools", { value: window.mewtools, writable: false });
-})();
-"#;
+const BRIDGE_JS: &str = include_str!("../../../runtime/plugin-bridge.js");
 
 #[native_module("mewtools-native")]
 fn native(registry: &mut Registry) {

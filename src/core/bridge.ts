@@ -1,12 +1,15 @@
 import { colorScheme, Notifications } from "nsh";
+import { displays } from "nsh/desktop";
 import { platform } from "os";
 import { DocumentStore, System } from "mewtools-native";
 import type { BridgeMessage } from "../types";
 import {
   activeCmd,
+  activeCmdType,
   activePlugin,
   mainWindow,
   pluginHeight,
+  query,
   subInput,
   subInputPlaceholder,
   subInputVisible,
@@ -14,7 +17,12 @@ import {
 import { closePlugin, handleEscape } from "./actions";
 import { findPlugin, pluginName, pluginPreload } from "./plugin_loader";
 import { sidecarCall, startSidecarIfNeeded } from "./sidecar";
-import { requestSearchFocus } from "./input";
+import {
+  blurSearchInput,
+  focusSearchInput,
+  requestSearchFocus,
+  selectSearchInput,
+} from "./input";
 
 const pending = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
 let lastNotifiedSubInput = "";
@@ -36,8 +44,104 @@ function storageNamespace(pluginId: string): string {
   return `plugin/${pluginId}/storage`;
 }
 
+function attachmentNamespace(pluginId: string): string {
+  return `plugin/${pluginId}/attachment`;
+}
+
 function asString(args: unknown[] | undefined, index: number): string {
   return String(args?.[index] ?? "");
+}
+
+function finiteNumber(value: unknown): number | undefined {
+  if (value == null || value === "") return undefined;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : undefined;
+}
+
+function runtimeSnapshot(): Record<string, unknown> {
+  const paths: Record<string, string> = {};
+  for (const name of [
+    "home",
+    "appdata",
+    "userdata",
+    "temp",
+    "desktop",
+    "documents",
+    "downloads",
+    "pictures",
+    "music",
+    "videos",
+    "logs",
+    "data",
+    "cache",
+    "config",
+    "plugins",
+    "exe",
+  ]) {
+    const value = System.getPath(name);
+    if (value) paths[name] = value;
+  }
+  let systemInfo: unknown = {};
+  try {
+    systemInfo = JSON.parse(System.systemInfo());
+  } catch {
+    systemInfo = {};
+  }
+  let clipboardFiles: unknown = [];
+  try {
+    clipboardFiles = JSON.parse(System.clipboardFiles());
+  } catch {
+    clipboardFiles = [];
+  }
+  let cursor: unknown = { x: 0, y: 0 };
+  try {
+    cursor = JSON.parse(System.cursorPosition());
+  } catch {
+    cursor = { x: 0, y: 0 };
+  }
+  let displayList: unknown[] = [];
+  try {
+    displayList = displays().map((display) => ({
+      id: display.id,
+      bounds: display.bounds,
+      workArea: display.visibleBounds,
+      visibleBounds: display.visibleBounds,
+      primary: display.primary,
+      name: display.name,
+      scaleFactor: display.scaleFactor,
+      refreshRate: display.refreshRate ?? null,
+      cutouts: display.cutouts,
+    }));
+  } catch {
+    displayList = [];
+  }
+  return {
+    paths,
+    appPath: System.appPath(),
+    systemInfo,
+    clipboardFiles,
+    cursor,
+    displays: displayList,
+  };
+}
+
+function notifyRuntimeInfo(): void {
+  postToPlugin({ method: "__runtimeInfo", payload: runtimeSnapshot() });
+}
+
+function notifyClipboardFiles(): void {
+  try {
+    postToPlugin({
+      method: "__clipboardFiles",
+      payload: JSON.parse(System.clipboardFiles()),
+    });
+  } catch {
+    // Clipboard inspection failures should not break plugin calls.
+  }
+}
+
+function notifyCurrentFolder(): void {
+  postToPlugin({ method: "__runtimeInfo", payload: { currentFolder: System.currentFolderPath() } });
 }
 
 async function invokePreload(pluginId: string, method: string, args: unknown[]): Promise<unknown> {
@@ -74,6 +178,15 @@ export async function handleRpc(data: string): Promise<void> {
       case "__escape":
         handleEscape();
         return;
+      case "refreshRuntime":
+        notifyRuntimeInfo();
+        return;
+      case "refreshCurrentFolder":
+        notifyCurrentFolder();
+        return;
+      case "refreshClipboardFiles":
+        notifyClipboardFiles();
+        return;
       case "isDarkColors":
         result = colorScheme() === "dark";
         break;
@@ -94,6 +207,21 @@ export async function handleRpc(data: string): Promise<void> {
         const text = asString(args, 0);
         lastNotifiedSubInput = text;
         subInput.set(text);
+        result = true;
+        break;
+      }
+      case "subInputFocus":
+        requestSearchFocus();
+        result = true;
+        break;
+      case "subInputBlur":
+        blurSearchInput();
+        result = true;
+        break;
+      case "subInputSelect": {
+        const text = subInput() || query();
+        focusSearchInput();
+        selectSearchInput(text.length);
         result = true;
         break;
       }
@@ -145,24 +273,61 @@ export async function handleRpc(data: string): Promise<void> {
       case "dbStorageRemove":
         result = DocumentStore.storageRemove(storageNamespace(pluginId), asString(args, 0));
         break;
+      case "dbAttachmentPut":
+        result = DocumentStore.attachmentPut(
+          attachmentNamespace(pluginId),
+          asString(args, 0),
+          JSON.stringify(args[1] ?? null),
+        );
+        break;
+      case "dbAttachmentRemove":
+        result = DocumentStore.attachmentRemove(attachmentNamespace(pluginId), asString(args, 0));
+        break;
       case "copyText":
         result = System.clipboardWrite(asString(args, 0));
+        notifyClipboardFiles();
         break;
       case "copyImage":
         result = System.copyImage(asString(args, 0));
+        notifyClipboardFiles();
         break;
       case "copyFiles": {
         const paths = Array.isArray(args[0]) ? args[0] : [args[0]];
         result = System.copyFiles(JSON.stringify(paths));
+        notifyClipboardFiles();
         break;
       }
       case "getCopyedFiles":
         result = JSON.parse(System.clipboardFiles());
         break;
+      case "getCopyedImage":
+        result = System.clipboardImage() || null;
+        break;
       case "simulateKeyboardTap": {
         const keys = Array.isArray(args[0]) ? args[0] : [args[0]];
         System.simulateKeyboardTap(keys.map(String).join("+"));
         result = true;
+        break;
+      }
+      case "simulateMouseMove": {
+        const x = finiteNumber(args[0]);
+        const y = finiteNumber(args[1]);
+        result = x !== undefined && y !== undefined && System.mouseMove(x, y);
+        break;
+      }
+      case "simulateMouseClick":
+        result = System.mouseClick(finiteNumber(args[0]), finiteNumber(args[1]));
+        break;
+      case "simulateMouseDoubleClick":
+        result = System.mouseDoubleClick(finiteNumber(args[0]), finiteNumber(args[1]));
+        break;
+      case "simulateMouseRightClick":
+        result = System.mouseRightClick(finiteNumber(args[0]), finiteNumber(args[1]));
+        break;
+      case "simulateMouseScroll": {
+        const deltaX = finiteNumber(args[0]) ?? 0;
+        const deltaY = finiteNumber(args[1]) ?? 0;
+        result = System.mouseScroll(deltaX, deltaY);
         break;
       }
       case "pasteText": {
@@ -191,6 +356,74 @@ export async function handleRpc(data: string): Promise<void> {
         });
         break;
       }
+      case "showOpenDialog": {
+        const response = JSON.parse(
+          await System.pickPaths(JSON.stringify(args[0] ?? {})),
+        ) as { ok: boolean; paths?: string[]; error?: string };
+        if (!response.ok) throw new Error(response.error || "无法打开文件选择器");
+        result = response.paths && response.paths.length > 0 ? response.paths : null;
+        break;
+      }
+      case "showSaveDialog": {
+        const response = JSON.parse(
+          await System.pickSavePath(JSON.stringify(args[0] ?? {})),
+        ) as { ok: boolean; path?: string | null; error?: string };
+        if (!response.ok) throw new Error(response.error || "无法打开保存对话框");
+        result = response.path ?? null;
+        break;
+      }
+      case "selectFile": {
+        const options =
+          args[0] && typeof args[0] === "object"
+            ? (args[0] as Record<string, unknown>)
+            : {};
+        const response = JSON.parse(await System.pickPaths(JSON.stringify(options))) as {
+          ok: boolean;
+          paths?: string[];
+          error?: string;
+        };
+        if (!response.ok) throw new Error(response.error || "无法打开文件选择器");
+        const paths = response.paths || [];
+        result = options.multiple === true ? paths : (paths[0] ?? null);
+        break;
+      }
+      case "selectDirectory": {
+        const options =
+          args[0] && typeof args[0] === "object"
+            ? (args[0] as Record<string, unknown>)
+            : {};
+        const properties = ["openDirectory"];
+        if (options.multiple === true) properties.push("multiSelections");
+        const response = JSON.parse(
+          await System.pickPaths(JSON.stringify({ ...options, type: "directory", properties })),
+        ) as { ok: boolean; paths?: string[]; error?: string };
+        if (!response.ok) throw new Error(response.error || "无法打开目录选择器");
+        const paths = response.paths || [];
+        result = options.multiple === true ? paths : (paths[0] ?? null);
+        break;
+      }
+      case "shellTrashItem":
+        result = await System.moveToTrash(asString(args, 0));
+        break;
+      case "shellBeep":
+        System.beep();
+        result = true;
+        break;
+      case "screenCapture": {
+        const url = await System.screenCapture();
+        result = { isOk: !!url, url: url || "" };
+        break;
+      }
+      case "screenColorPick": {
+        const raw = await System.pickScreenColor();
+        result = raw ? JSON.parse(raw) : null;
+        break;
+      }
+      case "getFileIcon": {
+        const url = await System.fileIcon(asString(args, 0));
+        result = url || null;
+        break;
+      }
       case "preloadCall": {
         const [preloadMethod, preloadArgs] = args as [string, unknown[]];
         result = await invokePreload(pluginId, preloadMethod, preloadArgs || []);
@@ -214,6 +447,8 @@ export async function handleRpc(data: string): Promise<void> {
 export function notifyPluginEnter(payload?: unknown): void {
   const pluginId = activePlugin();
   const plugin = pluginId ? findPlugin(pluginId) : undefined;
+  notifyRuntimeInfo();
+  notifyCurrentFolder();
   if (pluginId) {
     try {
       postToPlugin({
@@ -225,11 +460,28 @@ export function notifyPluginEnter(payload?: unknown): void {
     }
   }
   const cmd = activeCmd();
-  const featureType =
-    plugin?.manifest.features?.find((feature) => feature.code === cmd)?.type || "text";
+  const feature = plugin?.manifest.features?.find((candidate) => candidate.code === cmd);
+  let featureType = activeCmdType() || feature?.type || "text";
+  if (!activeCmdType() && feature) {
+    const typedCommand = (feature.cmds || []).find(
+      (candidate) =>
+        typeof candidate === "object" &&
+        candidate !== null &&
+        candidate.type &&
+        candidate.type !== "text",
+    );
+    if (typedCommand && typeof typedCommand === "object" && typedCommand.type) {
+      featureType = typedCommand.type;
+    }
+  }
   postToPlugin({
     method: "__enter",
-    payload: { code: cmd, type: featureType, payload },
+    payload: {
+      code: cmd ?? "",
+      type: featureType,
+      payload: payload == null ? "" : payload,
+      from: "main",
+    },
   });
 }
 

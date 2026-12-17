@@ -1,7 +1,9 @@
 //! Persistent, plugin-isolated JSON document storage backed by `redb`.
 
-use std::path::{Path, PathBuf};
 use redb::{ReadableTable, TableDefinition};
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 const TABLE: TableDefinition<'static, String, Vec<u8>> = TableDefinition::new("documents");
@@ -108,6 +110,42 @@ fn read_json(value: &[u8]) -> serde_json::Value {
     serde_json::from_slice(value).unwrap_or(serde_json::Value::Null)
 }
 
+fn revision_generation(previous: Option<&serde_json::Value>) -> u64 {
+    match previous.and_then(|value| value.get("_rev")) {
+        Some(serde_json::Value::Number(number)) => number.as_u64().unwrap_or(0),
+        Some(serde_json::Value::String(text)) => text
+            .split_once('-')
+            .map(|(generation, _)| generation)
+            .unwrap_or(text.as_str())
+            .parse::<u64>()
+            .unwrap_or(0),
+        _ => 0,
+    }
+}
+
+fn revision_string(generation: u64, document: &serde_json::Value) -> String {
+    let mut hasher = DefaultHasher::new();
+    generation.hash(&mut hasher);
+    serde_json::to_vec(document)
+        .unwrap_or_default()
+        .hash(&mut hasher);
+    format!("{generation}-{:016x}", hasher.finish())
+}
+
+fn valid_supplied_revision(document: &serde_json::Value, generation: u64) -> Option<String> {
+    let revision = document.get("_rev")?.as_str()?;
+    let (supplied_generation, _) = revision.split_once('-')?;
+    let parsed = supplied_generation.parse::<u64>().ok()?;
+    (parsed == generation).then(|| revision.to_string())
+}
+
+/// Returns the revision string used by the next write.
+pub fn next_revision(previous: Option<&serde_json::Value>, document: &serde_json::Value) -> String {
+    let generation = revision_generation(previous) + 1;
+    valid_supplied_revision(document, generation)
+        .unwrap_or_else(|| revision_string(generation, document))
+}
+
 /// Reads one document from `namespace`.
 pub fn get(namespace: &str, key: &str) -> Result<serde_json::Value, String> {
     let qualified = qualified_key(namespace, key);
@@ -121,17 +159,22 @@ pub fn get(namespace: &str, key: &str) -> Result<serde_json::Value, String> {
     )
 }
 
-/// Writes one document, returning its previous `_rev`.
-pub fn put(namespace: &str, key: &str, document: serde_json::Value) -> Result<Option<u64>, String> {
+/// Writes one raw document without revision handling, returning its previous `_rev`.
+pub fn put(namespace: &str, key: &str, document: serde_json::Value) -> Result<Option<String>, String> {
     let qualified = qualified_key(namespace, key);
     let bytes = serde_json::to_vec(&document).map_err(|error| error.to_string())?;
     store()?.with_table(
         |_| Ok(None),
         Some(move |table: &mut redb::Table<'_, String, Vec<u8>>| {
-            let previous_rev = table
+            let previous = table
                 .get(&qualified)
                 .map_err(|error| error.to_string())?
-                .and_then(|value| read_json(&value.value()).get("_rev").and_then(|rev| rev.as_u64()));
+                .map(|value| read_json(&value.value()));
+            let previous_rev = previous.and_then(|value| match value.get("_rev") {
+                Some(serde_json::Value::String(revision)) => Some(revision.clone()),
+                Some(serde_json::Value::Number(number)) => Some(number.to_string()),
+                _ => None,
+            });
             table
                 .insert(qualified, bytes)
                 .map_err(|error| error.to_string())?;
@@ -146,18 +189,21 @@ pub fn put_document(
     namespace: &str,
     key: &str,
     mut document: serde_json::Value,
-) -> Result<u64, String> {
+) -> Result<String, String> {
     let qualified = qualified_key(namespace, key);
     store()?.with_table(
-        |_| Ok(0),
+        |_| Ok(String::new()),
         Some(move |table: &mut redb::Table<'_, String, Vec<u8>>| {
             let previous = table
                 .get(&qualified)
                 .map_err(|error| error.to_string())?
-                .and_then(|value| read_json(&value.value()).get("_rev").and_then(|rev| rev.as_u64()));
-            let revision = next_revision(previous);
+                .map(|value| read_json(&value.value()));
+            let revision = next_revision(previous.as_ref(), &document);
             if let Some(object) = document.as_object_mut() {
-                object.insert("_rev".into(), serde_json::Value::from(revision));
+                object.insert(
+                    "_rev".into(),
+                    serde_json::Value::String(revision.clone()),
+                );
             }
             let bytes = serde_json::to_vec(&document).map_err(|error| error.to_string())?;
             table
@@ -169,7 +215,7 @@ pub fn put_document(
 }
 
 /// Removes one document, returning its previous `_rev`.
-pub fn remove(namespace: &str, key: &str) -> Result<Option<u64>, String> {
+pub fn remove(namespace: &str, key: &str) -> Result<Option<String>, String> {
     let qualified = qualified_key(namespace, key);
     store()?.with_table(
         |_| Ok(None),
@@ -178,7 +224,11 @@ pub fn remove(namespace: &str, key: &str) -> Result<Option<u64>, String> {
                 .remove(&qualified)
                 .map_err(|error| error.to_string())?
                 .map(|value| read_json(&value.value()));
-            Ok(previous.and_then(|value| value.get("_rev").and_then(|rev| rev.as_u64())))
+            Ok(previous.and_then(|value| match value.get("_rev") {
+                Some(serde_json::Value::String(revision)) => Some(revision.clone()),
+                Some(serde_json::Value::Number(number)) => Some(number.to_string()),
+                _ => None,
+            }))
         }),
     )
 }
@@ -214,6 +264,7 @@ pub fn all_docs(namespace: &str, prefix: &str) -> Result<Vec<serde_json::Value>,
 pub fn snapshot(plugin_id: &str) -> serde_json::Value {
     let document_namespace = format!("plugin/{plugin_id}/doc");
     let storage_namespace = format!("plugin/{plugin_id}/storage");
+    let attachment_namespace = format!("plugin/{plugin_id}/attachment");
     let mut documents = serde_json::Map::new();
     for document in all_docs(&document_namespace, "").unwrap_or_default() {
         if let Some(id) = document.get("_id").and_then(|value| value.as_str()) {
@@ -229,12 +280,23 @@ pub fn snapshot(plugin_id: &str) -> serde_json::Value {
             );
         }
     }
-    serde_json::json!({ "docs": documents, "storage": storage })
-}
-
-/// Makes the revision value used by the next write.
-pub fn next_revision(previous: Option<u64>) -> u64 {
-    previous.unwrap_or(0) + 1
+    let mut attachments = serde_json::Map::new();
+    for document in all_docs(&attachment_namespace, "").unwrap_or_default() {
+        if let Some(id) = document.get("_id").and_then(|value| value.as_str()) {
+            attachments.insert(
+                id.to_string(),
+                serde_json::json!({
+                    "type": document.get("type").cloned().unwrap_or(serde_json::Value::Null),
+                    "data": document.get("data").cloned().unwrap_or(serde_json::Value::Null),
+                }),
+            );
+        }
+    }
+    serde_json::json!({
+        "docs": documents,
+        "storage": storage,
+        "attachments": attachments,
+    })
 }
 
 /// Reads a simple key-value document without revision handling.
@@ -256,6 +318,14 @@ pub fn storage_remove(namespace: &str, key: &str) -> Result<(), String> {
 mod tests {
     use super::*;
 
+    static TEST_LOCK: Mutex<()> = Mutex::new(());
+
+    fn test_guard() -> std::sync::MutexGuard<'static, ()> {
+        TEST_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
     fn temp_dir(name: &str) -> PathBuf {
         std::env::temp_dir().join(format!(
             "mewtools-test-{name}-{}-{}",
@@ -269,6 +339,7 @@ mod tests {
 
     #[test]
     fn documents_and_storage_stay_namespaced() {
+        let _guard = test_guard();
         let dir = temp_dir("namespaces");
         init(&dir).expect("init data dir");
         let document_namespace = "plugin/demo/doc";
@@ -286,8 +357,9 @@ mod tests {
             serde_json::json!({ "_id": "item-1", "value": "doc-2" }),
         )
         .expect("update document");
-        assert_eq!(first_rev, 1);
-        assert_eq!(second_rev, 2);
+        assert!(first_rev.starts_with("1-"));
+        assert!(second_rev.starts_with("2-"));
+        assert_ne!(first_rev, second_rev);
         assert_eq!(
             get(document_namespace, "item-1")
                 .expect("get document")
@@ -302,9 +374,27 @@ mod tests {
             serde_json::json!("storage-value")
         );
 
-        let snapshot = snapshot("demo");
-        assert_eq!(snapshot["docs"]["item-1"]["_rev"], serde_json::json!(2));
-        assert_eq!(snapshot["storage"]["item-1"], serde_json::json!("storage-value"));
+        let initial_snapshot = snapshot("demo");
+        assert_eq!(
+            initial_snapshot["docs"]["item-1"]["_rev"]
+                .as_str()
+                .map(|rev| rev.starts_with("2-")),
+            Some(true)
+        );
+        assert_eq!(
+            initial_snapshot["storage"]["item-1"],
+            serde_json::json!("storage-value")
+        );
+        put(
+            "plugin/demo/attachment",
+            "item-1\u{1f}cover",
+            serde_json::json!({ "type": "image/png", "data": "aGk=" }),
+        )
+        .expect("put attachment");
+        assert_eq!(
+            snapshot("demo")["attachments"]["item-1\u{1f}cover"]["type"],
+            serde_json::json!("image/png")
+        );
         assert_eq!(
             all_docs(document_namespace, "").expect("all docs").len(),
             1
@@ -314,6 +404,36 @@ mod tests {
             1
         );
 
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn preserves_supplied_next_revision_and_migrates_numbers() {
+        let _guard = test_guard();
+        let dir = temp_dir("revisions");
+        init(&dir).expect("init data dir");
+        let namespace = "plugin/demo/doc";
+        put(namespace, "legacy", serde_json::json!({ "_id": "legacy", "_rev": 5 }))
+            .expect("seed legacy document");
+        let migrated = put_document(
+            namespace,
+            "legacy",
+            serde_json::json!({ "_id": "legacy", "value": 1 }),
+        )
+        .expect("migrate revision");
+        assert!(migrated.starts_with("6-"));
+
+        let supplied = put_document(
+            namespace,
+            "legacy",
+            serde_json::json!({ "_id": "legacy", "value": 2, "_rev": "7-supplied" }),
+        )
+        .expect("keep supplied revision");
+        assert_eq!(supplied, "7-supplied");
+        assert_eq!(
+            get(namespace, "legacy").expect("read migrated")["_rev"],
+            serde_json::json!("7-supplied")
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

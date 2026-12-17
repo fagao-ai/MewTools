@@ -1,7 +1,7 @@
 import { Clipboard } from "nsh";
 import type { InstalledPlugin, ListItem } from "../types";
 import { activeCmd, activePlugin, listItems, mainWindow, query, selectedListIndex, statusMessage } from "./state";
-import { findPlugin, pluginName, pluginPreload } from "./plugin_loader";
+import { findPlugin, pluginIcon, pluginName, pluginPreload } from "./plugin_loader";
 import { sidecarCall } from "./sidecar";
 
 let requestSequence = 0;
@@ -51,6 +51,7 @@ function fallbackItems(plugin: InstalledPlugin, query: string): ListItem[] {
         title: label,
         desc: feature.explain || pluginName(plugin),
         value: label,
+        icon: pluginIcon(plugin),
       });
     }
   }

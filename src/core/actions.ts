@@ -3,6 +3,7 @@ import type { SearchItem } from "../types";
 import {
   items,
   activeCmd,
+  activeCmdType,
   activePlugin,
   activePluginDir,
   mainWindow,
@@ -29,7 +30,7 @@ export function executeItem(index: number): void {
   if (item.type === "plugin" && item.pluginId) {
     openPlugin(item.pluginId, undefined);
   } else if (item.type === "command" && item.pluginId && item.cmd) {
-    openPlugin(item.pluginId, item.cmd);
+    openPlugin(item.pluginId, item.cmd, item.payload, item.cmdType);
   } else if (item.type === "clipboard") {
     void Clipboard.writeText(item.name);
     mainWindow()?.hide();
@@ -47,7 +48,12 @@ function itemsAt(index: number): SearchItem | undefined {
   return items()[index];
 }
 
-export function openPlugin(pluginId: string, cmd?: string, payload?: unknown): void {
+export function openPlugin(
+  pluginId: string,
+  cmd?: string,
+  payload?: unknown,
+  cmdType?: string,
+): void {
   const plugin = findPlugin(pluginId);
   if (!plugin) {
     statusMessage.set("插件不存在");
@@ -62,6 +68,7 @@ export function openPlugin(pluginId: string, cmd?: string, payload?: unknown): v
   activePlugin.set(pluginId);
   activePluginDir.set(plugin.dir);
   activeCmd.set(cmd ?? null);
+  activeCmdType.set(cmdType ?? null);
   pendingPayload.set(payload ?? null);
   query.set("");
   subInput.set("");
@@ -88,6 +95,7 @@ export function closePlugin(isKill = false): void {
   activePlugin.set(null);
   activePluginDir.set(null);
   activeCmd.set(null);
+  activeCmdType.set(null);
   pendingPayload.set(null);
   listItems.set([]);
   selectedListIndex.set(0);
