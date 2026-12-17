@@ -1,0 +1,8 @@
+{
+  "pluginName": "JSON 格式化",
+  "description": "格式化并校验 JSON 文本",
+  "main": "index.html",
+  "features": [
+    { "code": "format", "cmds": ["json", "格式化", "format"], "explain": "格式化 JSON" }
+  ]
+}

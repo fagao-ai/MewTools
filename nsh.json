@@ -1,0 +1,54 @@
+{
+  "name": "Mewtools",
+  "id": "com.mewtools.app",
+  "version": "0.1.0",
+  "build": 1,
+  "icon": "assets/icon.png",
+  "singleInstance": true,
+  "dataDir": "${homeDir}/.mewtools/data",
+  "appearance": "system",
+  "application": {
+    "quitMode": "explicit"
+  },
+  "capabilities": {
+    "application": true,
+    "homeDir": true,
+    "clipboard": true,
+    "notifications": true,
+    "windows": {
+      "kinds": ["normal", "panel", "popup"],
+      "levels": ["normal", "floating"],
+      "max": 4
+    },
+    "webview": {
+      "hosts": [],
+      "input": true
+    },
+    "openUrl": true,
+    "fs": {
+      "read": ["${homeDir}/.mewtools", "${dataDir}"],
+      "write": ["${homeDir}/.mewtools", "${dataDir}"]
+    }
+  },
+  "window": {
+    "title": "Mewtools",
+    "defaultSize": { "width": 720, "height": 520 },
+    "defaultPosition": "center",
+    "frame": "none",
+    "transparent": true,
+    "shadow": true,
+    "level": "floating",
+    "closeOnPress": false,
+    "closeOnEscape": false,
+    "closeOnBlur": false,
+    "taskbar": false,
+    "workspaces": "all",
+    "resizable": false,
+    "minimizable": false,
+    "maximizable": false,
+    "closable": false
+  },
+  "dependencies": {
+    "mewtools-native": { "path": "ext/mewtools-native" }
+  }
+}

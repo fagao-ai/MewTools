@@ -1,0 +1,68 @@
+export type SearchItemType = "app" | "plugin" | "command" | "clipboard" | "calculator";
+export type LauncherMode = "launcher" | "list" | "webview";
+
+export interface SearchItem {
+  id: string;
+  name: string;
+  desc?: string;
+  type: SearchItemType;
+  pluginId?: string;
+  cmd?: string;
+  path?: string;
+  exec?: string;
+  value?: string;
+  icon?: string;
+}
+
+export interface PluginManifest {
+  pluginName?: string;
+  name?: string;
+  description?: string;
+  main?: string;
+  preload?: string;
+  logo?: string;
+  features?: PluginFeature[];
+}
+
+export interface PluginFeature {
+  code: string;
+  type?: string;
+  cmds: (string | { label?: string; type?: string })[];
+  explain?: string;
+  icon?: string;
+}
+
+export interface InstalledPlugin {
+  id: string;
+  dir: string;
+  manifest: PluginManifest;
+}
+
+export interface ClipboardItem {
+  id: string;
+  text: string;
+  ts: number;
+}
+
+export interface BridgeMessage {
+  id?: number;
+  method?: string;
+  args?: unknown[];
+  payload?: unknown;
+  text?: string;
+  key?: string;
+  dark?: boolean;
+  result?: unknown;
+  error?: string;
+}
+
+export interface ListItem {
+  id?: string;
+  title?: string;
+  name?: string;
+  desc?: string;
+  description?: string;
+  value?: string;
+  payload?: unknown;
+  icon?: string;
+}

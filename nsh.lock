@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "packages": [
+    {
+      "name": "mewtools-native",
+      "version": "0.1.0",
+      "path": "ext/mewtools-native",
+      "module": "mewtools-native"
+    }
+  ]
+}

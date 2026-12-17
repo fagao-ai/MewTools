@@ -1,0 +1,115 @@
+import { Clipboard } from "nsh";
+import type { SearchItem } from "../types";
+import {
+  items,
+  activeCmd,
+  activePlugin,
+  activePluginDir,
+  mainWindow,
+  launcherMode,
+  listItems,
+  pendingPayload,
+  pluginHeight,
+  query,
+  selectedListIndex,
+  statusMessage,
+  subInput,
+  subInputPlaceholder,
+  subInputVisible,
+} from "./state";
+import { findPlugin, isRemoteMain, pluginMain } from "./plugin_loader";
+import { notifyPluginOut, resetBridgeState, notifySubInput } from "./bridge";
+import { System as NativeSystem } from "mewtools-native";
+import { focusSearchInput, requestSearchFocus } from "./input";
+import { refreshList } from "./list";
+
+export function executeItem(index: number): void {
+  const item = itemsAt(index);
+  if (!item) return;
+  if (item.type === "plugin" && item.pluginId) {
+    openPlugin(item.pluginId, undefined);
+  } else if (item.type === "command" && item.pluginId && item.cmd) {
+    openPlugin(item.pluginId, item.cmd);
+  } else if (item.type === "clipboard") {
+    void Clipboard.writeText(item.name);
+    mainWindow()?.hide();
+  } else if (item.type === "calculator" && item.value !== undefined) {
+    void Clipboard.writeText(item.value);
+    mainWindow()?.hide();
+  } else if (item.type === "app" && item.path) {
+    if (item.exec) NativeSystem.launchCommand(item.exec);
+    else NativeSystem.openPath(item.path);
+    mainWindow()?.hide();
+  }
+}
+
+function itemsAt(index: number): SearchItem | undefined {
+  return items()[index];
+}
+
+export function openPlugin(pluginId: string, cmd?: string, payload?: unknown): void {
+  const plugin = findPlugin(pluginId);
+  if (!plugin) {
+    statusMessage.set("插件不存在");
+    return;
+  }
+  const main = pluginMain(plugin)?.trim();
+  if (isRemoteMain(main)) {
+    statusMessage.set("已拦截远程插件入口");
+    return;
+  }
+  statusMessage.set("");
+  activePlugin.set(pluginId);
+  activePluginDir.set(plugin.dir);
+  activeCmd.set(cmd ?? null);
+  pendingPayload.set(payload ?? null);
+  query.set("");
+  subInput.set("");
+  subInputPlaceholder.set("");
+  subInputVisible.set(false);
+  pluginHeight.set(480);
+  listItems.set([]);
+  selectedListIndex.set(0);
+  resetBridgeState();
+  if (main) {
+    launcherMode.set("webview");
+  } else {
+    launcherMode.set("list");
+    void refreshList("");
+  }
+  requestSearchFocus();
+}
+
+export function closePlugin(isKill = false): void {
+  const pluginId = activePlugin();
+  if (isKill && pluginId) NativeSystem.sidecarStop(pluginId);
+  notifyPluginOut({ isKill });
+  launcherMode.set("launcher");
+  activePlugin.set(null);
+  activePluginDir.set(null);
+  activeCmd.set(null);
+  pendingPayload.set(null);
+  listItems.set([]);
+  selectedListIndex.set(0);
+  subInput.set("");
+  subInputPlaceholder.set("");
+  subInputVisible.set(false);
+  query.set("");
+  resetBridgeState();
+  requestSearchFocus();
+}
+
+export function handleEscape(): void {
+  if (launcherMode() === "launcher") {
+    mainWindow()?.hide();
+    return;
+  }
+  if (subInput()) {
+    subInput.set("");
+    notifySubInput("");
+    focusSearchInput();
+    return;
+  }
+  closePlugin();
+}
+

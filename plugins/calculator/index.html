@@ -1,0 +1,31 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <style>
+    body { font-family: -apple-system, sans-serif; margin: 0; padding: 16px; background: #1f2225; color: #f3f4f6; }
+    input { width: 100%; box-sizing: border-box; height: 42px; padding: 0 10px; border-radius: 8px; border: 1px solid #444; background: #2a2d31; color: inherit; font-size: 18px; }
+    button { margin-top: 12px; width: 100%; height: 38px; border: 0; border-radius: 8px; background: #10b981; color: white; font-size: 16px; }
+    output { display: block; margin-top: 16px; font-size: 24px; text-align: center; }
+  </style>
+</head>
+<body>
+  <input id="expression" placeholder="输入表达式，例如 12 * (3 + 4)">
+  <button onclick="calculate()">计算</button>
+  <output id="result"></output>
+  <script>
+    function calculate() {
+      const value = document.getElementById("expression").value;
+      try {
+        document.getElementById("result").textContent = Function(`"use strict"; return (${value})`)();
+      } catch (error) {
+        document.getElementById("result").textContent = "无效表达式";
+      }
+    }
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") calculate();
+    });
+    window.mewtools?.onPluginEnter?.(() => document.getElementById("expression").focus());
+  </script>
+</body>
+</html>

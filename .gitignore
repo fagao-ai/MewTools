@@ -42,3 +42,9 @@ target/
 
 # Git worktrees
 .worktrees/
+
+# NSH generated output
+.nsh/
+
+# Local migration backups
+.backup/
