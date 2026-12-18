@@ -8,6 +8,8 @@ import { startClipboardMonitor } from "./src/core/clipboard_monitor";
 import { closePlugin } from "./src/core/actions";
 import { notifyThemeChange } from "./src/core/bridge";
 import { requestSearchFocus } from "./src/core/input";
+import { setPluginBrowserWindowRenderer } from "./src/core/browser_windows";
+import { pluginName } from "./src/core/plugin_loader";
 import {
   items,
   LAUNCHER_CARD_COLUMNS,
@@ -23,6 +25,7 @@ import { SearchBar } from "./src/ui/SearchBar";
 import { ResultList } from "./src/ui/ResultList";
 import { PluginPanel } from "./src/ui/PluginPanel";
 import { ListMode } from "./src/ui/ListMode";
+import { PluginBrowserWindow } from "./src/ui/PluginBrowserWindow";
 import { invalidateActiveWindow } from "./src/core/active_window";
 
 const SEARCH_BAR_HEIGHT = 60;
@@ -34,6 +37,39 @@ const SECTION_HEADER_HEIGHT = 30;
 
 loadPlugins();
 startClipboardMonitor();
+
+setPluginBrowserWindowRenderer((init) => {
+  const options = init.options;
+  const width = windowDimension(options.width, 800, 200);
+  const height = windowDimension(options.height, 600, 120);
+  const x = Number(options.x);
+  const y = Number(options.y);
+  const hasPosition = Number.isFinite(x) && Number.isFinite(y);
+  return Window.open(() => <PluginBrowserWindow init={init} />, {
+    id: init.id,
+    title: options.title ? String(options.title) : pluginName(init.plugin),
+    defaultSize: { width, height },
+    defaultPosition: hasPosition ? { x, y } : "center",
+    frame: options.frame === false ? "none" : "default",
+    transparent: options.transparent === true,
+    resizable: options.resizable !== false,
+    minimizable: options.minimizable !== false,
+    maximizable: options.maximizable !== false,
+    closable: options.closable !== false,
+    focusable: options.focusable !== false,
+    taskbar: options.skipTaskbar !== true,
+    level: options.alwaysOnTop ? "floating" : "normal",
+    shadow: options.hasShadow !== false,
+    closeOnPress: true,
+    modal: options.modal === true,
+    parent: options.modal === true ? "main" : undefined,
+  });
+});
+
+function windowDimension(value: unknown, fallback: number, minimum: number): number {
+  const number = Number(value);
+  return Number.isFinite(number) ? Math.max(minimum, Math.round(number)) : fallback;
+}
 
 void GlobalShortcut.register("alt+space", showLauncher);
 

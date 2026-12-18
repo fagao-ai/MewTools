@@ -98,6 +98,7 @@ export interface BridgeMessage {
   id?: number;
   method?: string;
   args?: unknown[];
+  windowId?: string;
   payload?: unknown;
   text?: string;
   key?: string;

@@ -1,7 +1,7 @@
 //! Loopback HTTP server for plugin pages and synchronous preload calls.
 
 use crate::plugins;
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::Path;
@@ -24,16 +24,30 @@ static EVENT_READY: Condvar = Condvar::new();
 struct EventBook {
     next_seq: HashMap<String, u64>,
     queues: HashMap<String, VecDeque<(u64, String)>>,
+    windows: HashMap<String, HashSet<String>>,
+}
+
+fn event_key(plugin_id: &str, window_id: &str) -> String {
+    if window_id.is_empty() || window_id == "main" {
+        plugin_id.to_string()
+    } else {
+        format!("{plugin_id}\u{1f}{window_id}")
+    }
 }
 
 pub fn push_event(plugin_id: &str, data: String) {
+    push_event_window(plugin_id, "main", data);
+}
+
+pub fn push_event_window(plugin_id: &str, window_id: &str, data: String) {
     let Ok(mut guard) = EVENTS.lock() else {
         return;
     };
     let book = guard.get_or_insert_with(EventBook::default);
-    let seq = book.next_seq.entry(plugin_id.to_string()).or_insert(0);
+    let key = event_key(plugin_id, window_id);
+    let seq = book.next_seq.entry(key.clone()).or_insert(0);
     *seq += 1;
-    let queue = book.queues.entry(plugin_id.to_string()).or_default();
+    let queue = book.queues.entry(key).or_default();
     queue.push_back((*seq, data));
     while queue.len() > 128 {
         queue.pop_front();
@@ -41,12 +55,71 @@ pub fn push_event(plugin_id: &str, data: String) {
     EVENT_READY.notify_all();
 }
 
+pub fn broadcast_event(plugin_id: &str, data: String) {
+    let windows: Vec<String> = {
+        let Ok(guard) = EVENTS.lock() else {
+            return;
+        };
+        guard
+            .as_ref()
+            .and_then(|book| book.windows.get(plugin_id))
+            .map(|ids| ids.iter().cloned().collect())
+            .unwrap_or_default()
+    };
+    push_event_window(plugin_id, "main", data.clone());
+    for window_id in windows {
+        push_event_window(plugin_id, &window_id, data.clone());
+    }
+}
+
+pub fn register_window(plugin_id: &str, window_id: &str) {
+    if window_id.is_empty() || window_id == "main" {
+        return;
+    }
+    let Ok(mut guard) = EVENTS.lock() else {
+        return;
+    };
+    let book = guard.get_or_insert_with(EventBook::default);
+    book.windows
+        .entry(plugin_id.to_string())
+        .or_default()
+        .insert(window_id.to_string());
+    let key = event_key(plugin_id, window_id);
+    book.next_seq.entry(key.clone()).or_insert(0);
+    book.queues.entry(key).or_default();
+}
+
+pub fn unregister_window(plugin_id: &str, window_id: &str) {
+    if window_id.is_empty() || window_id == "main" {
+        return;
+    }
+    let Ok(mut guard) = EVENTS.lock() else {
+        return;
+    };
+    let Some(book) = guard.as_mut() else {
+        return;
+    };
+    if let Some(windows) = book.windows.get_mut(plugin_id) {
+        windows.remove(window_id);
+        if windows.is_empty() {
+            book.windows.remove(plugin_id);
+        }
+    }
+    let key = event_key(plugin_id, window_id);
+    book.next_seq.remove(&key);
+    book.queues.remove(&key);
+}
+
 pub fn clear_events(plugin_id: &str) {
     if let Ok(mut guard) = EVENTS.lock()
         && let Some(book) = guard.as_mut()
     {
-        book.next_seq.remove(plugin_id);
-        book.queues.remove(plugin_id);
+        let prefix = format!("{plugin_id}\u{1f}");
+        book.next_seq
+            .retain(|key, _| key != plugin_id && !key.starts_with(&prefix));
+        book.queues
+            .retain(|key, _| key != plugin_id && !key.starts_with(&prefix));
+        book.windows.remove(plugin_id);
     }
 }
 
@@ -183,9 +256,10 @@ fn handle_events(stream: &mut TcpStream, plugin_id: &str, query: &str) {
     let since = query_value(query, "since")
         .and_then(|value| value.parse::<u64>().ok())
         .unwrap_or(0);
+    let window_id = query_value(query, "window").unwrap_or_else(|| "main".to_string());
     let deadline = Instant::now() + Duration::from_secs(20);
     loop {
-        let events = pending_events(plugin_id, since);
+        let events = pending_events(plugin_id, &window_id, since);
         if !events.is_empty() {
             let payload: Vec<serde_json::Value> = events
                 .into_iter()
@@ -276,13 +350,14 @@ fn handle_host_call(stream: &mut TcpStream, plugin_id: &str, query: &str) {
     respond(stream, "200 OK", "application/json", &body);
 }
 
-fn pending_events(plugin_id: &str, since: u64) -> Vec<(u64, String)> {
+fn pending_events(plugin_id: &str, window_id: &str, since: u64) -> Vec<(u64, String)> {
     let Ok(guard) = EVENTS.lock() else {
         return Vec::new();
     };
+    let key = event_key(plugin_id, window_id);
     guard
         .as_ref()
-        .and_then(|book| book.queues.get(plugin_id))
+        .and_then(|book| book.queues.get(&key))
         .map(|queue| {
             queue
                 .iter()
@@ -392,5 +467,12 @@ mod tests {
         );
         assert_eq!(decode_preload_call("other=1"), None);
         assert_eq!(decode_preload_call("data=not-base64"), None);
+    }
+
+    #[test]
+    fn event_keys_separate_main_and_child_windows() {
+        assert_eq!(event_key("demo", "main"), "demo");
+        assert_eq!(event_key("demo", ""), "demo");
+        assert_eq!(event_key("demo", "browser-1"), "demo\u{1f}browser-1");
     }
 }

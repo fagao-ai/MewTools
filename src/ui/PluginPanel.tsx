@@ -37,6 +37,9 @@ export function PluginPanel() {
           pluginId={pluginId}
           src={src}
           dark={dark}
+          windowId="main"
+          windowType="main"
+          webContentsId={1}
           style={{ flex: 1, height: pluginHeight() - 14 }}
           onLoad={() => {
             notifyPluginEnter(pendingPayload());

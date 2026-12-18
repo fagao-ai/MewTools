@@ -171,6 +171,7 @@ const hostMethods = {
   }),
   getNativeId: () => String(runtimeInfo.nativeId || ""),
   getWindowType: () => String(runtimeInfo.windowType || "main"),
+  getWebContentsId: () => Number(runtimeInfo.webContentsId || 1),
   getUser: () => null,
   isPurchasedUser: () => false,
   fetchUserServerTemporaryToken: () => Promise.reject(new Error("Mewtools 未登录")),
@@ -298,6 +299,7 @@ const hostMethods = {
   readCurrentFolderPath: () => hostCall("readCurrentFolderPath", []),
   readCurrentBrowserUrl: () => hostCall("readCurrentBrowserUrl", []),
   redirect: (label, payload) => hostCall("redirect", [label, payload]),
+  sendToParent: (channel, ...args) => hostCall("sendToParent", [String(channel), args]),
   getFileIcon: (pathname) => hostCall("getFileIcon", [pathname]),
   showNotification: (body, options) => hostCall("showNotification", [body, options]),
   dbStorage: {
@@ -347,7 +349,56 @@ const fakeWindow = new Proxy(
 globalThis.window = fakeWindow;
 
 function electronShim() {
+  const ipcListeners = new Map();
+  const ipcRenderer = {
+    on(channel, listener) {
+      if (typeof listener !== "function") return;
+      const key = String(channel);
+      if (!ipcListeners.has(key)) ipcListeners.set(key, new Set());
+      ipcListeners.get(key).add({ listener, once: false });
+    },
+    once(channel, listener) {
+      if (typeof listener !== "function") return;
+      const key = String(channel);
+      if (!ipcListeners.has(key)) ipcListeners.set(key, new Set());
+      ipcListeners.get(key).add({ listener, once: true });
+    },
+    off(channel, listener) {
+      const handlers = ipcListeners.get(String(channel));
+      if (!handlers) return;
+      for (const entry of [...handlers]) {
+        if (entry.listener === listener) handlers.delete(entry);
+      }
+      if (handlers.size === 0) ipcListeners.delete(String(channel));
+    },
+    removeListener(channel, listener) {
+      ipcRenderer.off(channel, listener);
+    },
+    sendTo(targetId, channel, ...args) {
+      void hostCall("ipcSendTo", [Number(targetId), String(channel), args]);
+    },
+    send(channel, ...args) {
+      void hostCall("sendToParent", [String(channel), args]);
+    },
+  };
+  ipcRenderer.dispatch = (payload) => {
+    const detail = payload && typeof payload === "object" ? payload : {};
+    const handlers = ipcListeners.get(String(detail.channel || ""));
+    if (!handlers) return;
+    const event = { senderId: Number(detail.senderId) || 0 };
+    const args = Array.isArray(detail.args) ? detail.args : [];
+    for (const entry of [...handlers]) {
+      try {
+        entry.listener(event, ...args);
+      } catch (error) {
+        process.stderr.write(`ipc listener failed: ${error && error.message ? error.message : error}\n`);
+      }
+      if (entry.once) handlers.delete(entry);
+    }
+    if (handlers.size === 0) ipcListeners.delete(String(detail.channel || ""));
+  };
   return {
+    ipcRenderer,
     clipboard: {
       writeText: (text) => { void hostMethods.copyText(text); },
       readText: () => runtimeInfo.clipboardText || "",
@@ -356,8 +407,10 @@ function electronShim() {
   };
 }
 
+const sharedElectron = electronShim();
+
 function loadPreload() {
-  const electron = electronShim();
+  const electron = sharedElectron;
   const originalLoad = Module._load;
   const originalResolve = Module._resolveFilename;
   Module._load = function patchedLoad(request, parent, isMain) {
@@ -472,6 +525,8 @@ function dispatchHostEvent(kind, payload) {
   } else if (kind === "out") {
     if (outListener) outListener(payload);
     else pendingOut.push(payload);
+  } else if (kind === "ipcMessage") {
+    sharedElectron.ipcRenderer.dispatch(payload);
   }
 }
 

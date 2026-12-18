@@ -306,6 +306,21 @@ impl System {
         plugin_server::push_event(&plugin_id, data);
     }
 
+    /// Queues a JSON message for one plugin window's event loop.
+    pub fn post_to_window(plugin_id: String, window_id: String, data: String) {
+        plugin_server::push_event_window(&plugin_id, &window_id, data);
+    }
+
+    /// Registers a child plugin window for event routing.
+    pub fn register_plugin_window(plugin_id: String, window_id: String) {
+        plugin_server::register_window(&plugin_id, &window_id);
+    }
+
+    /// Removes a child plugin window from event routing.
+    pub fn unregister_plugin_window(plugin_id: String, window_id: String) {
+        plugin_server::unregister_window(&plugin_id, &window_id);
+    }
+
     /// Clears stale event-loop messages before a plugin page starts.
     pub fn reset_plugin_events(plugin_id: String) {
         plugin_server::clear_events(&plugin_id);
@@ -460,6 +475,12 @@ pub struct PluginWebViewProps {
     pub src: Prop<SharedString>,
     /// Whether the page starts in the dark appearance.
     pub dark: Prop<bool>,
+    /// The bridge window id used for host message routing.
+    pub window_id: Prop<SharedString>,
+    /// Whether this is the main plugin view or a browser child window.
+    pub window_type: Prop<SharedString>,
+    /// The numeric webContents id exposed to plugins.
+    pub web_contents_id: Prop<u32>,
 }
 
 /// The events emitted by `PluginWebView`.
@@ -484,13 +505,22 @@ pub fn PluginWebView(props: PluginWebViewProps, cx: Scope<PluginWebViewEvent>) -
             bridge_script(
                 &bridge_props.plugin_id.get(),
                 bridge_props.dark.get(),
+                &bridge_props.window_id.get(),
+                &bridge_props.window_type.get(),
+                bridge_props.web_contents_id.get(),
             )
         })
         .on_load(move |_: &nsh_core::element::WebNavigation| cx.emit(PluginWebViewEvent::Load))
         .on_message(move |data: &str| cx.emit(PluginWebViewEvent::Message { data: data.to_string() }))
 }
 
-fn bridge_script(plugin_id: &str, dark: bool) -> String {
+fn bridge_script(
+    plugin_id: &str,
+    dark: bool,
+    window_id: &str,
+    window_type: &str,
+    web_contents_id: u32,
+) -> String {
     let app = nsh_core::element::app_info();
     let app_version = app
         .as_ref()
@@ -551,7 +581,9 @@ fn bridge_script(plugin_id: &str, dark: bool) -> String {
         "paths": paths,
         "appPath": system_bridge::app_path(),
         "nativeId": device_id::native_id(),
-        "windowType": "main",
+        "windowId": window_id,
+        "windowType": window_type,
+        "webContentsId": web_contents_id,
         "features": dynamic_features.clone(),
         "systemInfo": system_bridge::system_info(&app_version, is_dev),
         "clipboardFiles": system_bridge::clipboard_files(),
@@ -566,7 +598,9 @@ fn bridge_script(plugin_id: &str, dark: bool) -> String {
         "isDev": is_dev,
         "dark": dark,
         "nativeId": device_id::native_id(),
-        "windowType": "main",
+        "windowId": window_id,
+        "windowType": window_type,
+        "webContentsId": web_contents_id,
         "features": dynamic_features,
         "cursor": { "x": cursor_x, "y": cursor_y },
         "displays": displays,
@@ -592,6 +626,9 @@ fn bridge_script(plugin_id: &str, dark: bool) -> String {
     )
     .unwrap_or_else(|_| "\"\"".into());
     let plugin_id_json = serde_json::to_string(plugin_id).unwrap_or_else(|_| "\"\"".into());
+    let window_id_json = serde_json::to_string(window_id).unwrap_or_else(|_| "\"main\"".into());
+    let window_type_json =
+        serde_json::to_string(window_type).unwrap_or_else(|_| "\"main\"".into());
     let version_json =
         serde_json::to_string(&app_version).unwrap_or_else(|_| "\"0.1.0\"".into());
     format!("{BRIDGE_SYSTEM_JS}\n{BRIDGE_JS}")
@@ -599,7 +636,9 @@ fn bridge_script(plugin_id: &str, dark: bool) -> String {
         .replace("__MEW_DEV__", if is_dev { "true" } else { "false" })
         .replace("__MEW_OS_NAME__", os_name())
         .replace("__MEW_DARK__", if dark { "true" } else { "false" })
-        .replace("__MEW_WINDOW_TYPE__", "\"main\"")
+        .replace("__MEW_WINDOW_TYPE__", &window_type_json)
+        .replace("__MEW_WINDOW_ID__", &window_id_json)
+        .replace("__MEW_WEB_CONTENTS_ID__", &web_contents_id.to_string())
         .replace(
             "__MEW_NATIVE_ID__",
             &serde_json::to_string(&device_id::native_id()).unwrap_or_else(|_| "\"\"".into()),

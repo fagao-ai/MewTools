@@ -26,6 +26,15 @@ import {
 } from "./dynamic_features";
 import { planRedirect } from "./redirect";
 import {
+  applyBrowserWindowCall,
+  browserWindowIdsForPlugin,
+  createPluginBrowserWindow,
+  forwardIpcToWindow,
+  postToPluginWindow,
+  sendToParentFromWindow,
+  sendToWindowByNumericId,
+} from "./browser_windows";
+import {
   blurSearchInput,
   focusSearchInput,
   requestSearchFocus,
@@ -42,7 +51,11 @@ export function resetBridgeState(): void {
 
 export function postToPlugin(message: BridgeMessage): void {
   const pluginId = activePlugin();
-  if (pluginId) System.postToPlugin(pluginId, JSON.stringify(message));
+  if (pluginId) postToPluginWindow(pluginId, "main", message);
+}
+
+function postToWindow(pluginId: string, windowId: string, message: BridgeMessage): void {
+  postToPluginWindow(pluginId, windowId, message);
 }
 
 function documentNamespace(pluginId: string): string {
@@ -245,10 +258,55 @@ export async function handleRpc(data: string): Promise<void> {
   if (!pluginId) return;
   const method = message.method || "";
   const args = message.args || [];
+  const senderWindowId =
+    typeof message.windowId === "string" && message.windowId ? message.windowId : "main";
   const expectReply = message.id != null;
   let result: unknown = null;
   try {
     switch (method) {
+      case "createBrowserWindow":
+        result = createPluginBrowserWindow(pluginId, senderWindowId, args[0]);
+        break;
+      case "browserWindowCall":
+        result = applyBrowserWindowCall(
+          pluginId,
+          asString(args, 0),
+          asString(args, 1),
+          Array.isArray(args[2]) ? args[2] : [],
+        );
+        break;
+      case "browserWindowWebContentsSend":
+        result = forwardIpcToWindow(
+          pluginId,
+          senderWindowId,
+          asString(args, 0),
+          args[1],
+          Array.isArray(args[2]) ? args[2] : [],
+        );
+        break;
+      case "sendToParent":
+        result = sendToParentFromWindow(
+          pluginId,
+          senderWindowId,
+          args[0],
+          Array.isArray(args[1]) ? args[1] : [],
+        );
+        break;
+      case "ipcSendTo":
+        result = sendToWindowByNumericId(
+          pluginId,
+          senderWindowId,
+          Number(args[0]) || 0,
+          args[1],
+          Array.isArray(args[2]) ? args[2] : [],
+        );
+        break;
+      case "preloadHostEvent":
+        result = await invokePreload(pluginId, "__hostEvent", [
+          String(args[0] || ""),
+          args[1] ?? null,
+        ]);
+        break;
       case "__escape":
         handleEscape();
         return;
@@ -586,14 +644,14 @@ export async function handleRpc(data: string): Promise<void> {
     }
   } catch (error) {
     if (expectReply) {
-      postToPlugin({
+      postToWindow(pluginId, senderWindowId, {
         id: message.id,
         error: error instanceof Error ? error.message : String(error),
       });
     }
     return;
   }
-  if (expectReply) postToPlugin({ id: message.id, result });
+  if (expectReply) postToWindow(pluginId, senderWindowId, { id: message.id, result });
 }
 
 function notifyPreloadHostEvent(pluginId: string, kind: "enter" | "out", payload: unknown): void {
@@ -659,7 +717,13 @@ export function notifySubInput(text: string): void {
 }
 
 export function notifyThemeChange(dark: boolean): void {
-  postToPlugin({ method: "__theme", dark });
+  const pluginId = activePlugin();
+  if (!pluginId) return;
+  const message: BridgeMessage = { method: "__theme", dark };
+  postToWindow(pluginId, "main", message);
+  for (const windowId of browserWindowIdsForPlugin(pluginId)) {
+    postToWindow(pluginId, windowId, message);
+  }
 }
 
 export function notifyPluginKey(key: string): void {

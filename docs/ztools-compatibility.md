@@ -23,7 +23,9 @@ Mewtools 在 WebView 注入 `window.mewtools`，并同时挂载可扩展别名 `
 
 - `hideMainWindow` / `showMainWindow`
 - `setExpendHeight` / `outPlugin` / `hidePlugin`
-- `getWindowType`（主窗口返回 `main`）
+- `getWindowType`（主窗口返回 `main`，子窗口返回 `browser`）/ `getWebContentsId`
+- `createBrowserWindow(url, options?, callback?)`：创建原生子窗口加载插件内页面，支持窗口显示/隐藏/关闭/聚焦/最小化/最大化/全屏/位置尺寸/标题/置顶等常用方法，`callback` 在页面加载完成时触发
+- `sendToParent(channel, ...args)`：子窗口向父窗口发送消息；父窗口通过 preload 的 `electron.ipcRenderer.on(channel, ...)` 接收，子窗口也可接收父窗口 `win.webContents.send(channel, ...)`
 - `hideMainWindowPasteText` / `hideMainWindowPasteImage` / `hideMainWindowPasteFile` / `hideMainWindowTypeString`
 - `redirect(label, payload?)`：按指令或 `[插件标题, 指令名]` 跳转，多个同名指令时回到搜索页筛选
 - 窗口命令：支持 `features[].cmds` 的 `window` 类型，按当前/前一个活动窗口的 `app`、`bundleId`、`className`、`title` 匹配并传入窗口信息
@@ -82,7 +84,7 @@ Mewtools 在 WebView 注入 `window.mewtools`，并同时挂载可扩展别名 `
 - `window.<exposed>` 对象会在页面脚本执行前注入，支持同步返回值、异步 Promise 与函数返回值
 - 回调参数与进度回调通过事件通道回传；`onPluginEnter` / `onPluginOut` 会同步分发给 preload
 - 提供最小 `window.ztools` / `utools` 兼容对象，包括 `getPath`（含 `pluginData` / `module`）、同步 `dbStorage`、动态 Feature、剪贴板、对话框、屏幕捕获、显示器信息和 `onPluginEnter/Out`
-- 提供最小 `electron.clipboard` / `webUtils` 适配；preload 自己挂到 `ztools` 上的扩展（例如 `ztools.shell.exec`）也会暴露给页面
+- 提供最小 `electron.clipboard` / `webUtils` / `ipcRenderer`（`on` / `once` / `off` / `sendTo` / `send`）适配；preload 自己挂到 `ztools` 上的扩展（例如 `ztools.shell.exec`）也会暴露给页面
 - `window.preload.<method>(...args)` 仍保留，转发到 preload 模块导出或同名全局方法
 - 长任务通过请求 ID 多路复用，下载等异步操作运行期间仍可并发调用 `cancel()` 等控制方法
 
@@ -101,7 +103,7 @@ Mewtools 在 WebView 注入 `window.mewtools`，并同时挂载可扩展别名 `
 
 - `db` 尚未实现云端复制同步与完整 PouchDB 冲突处理
 - 尚未实现 `onMainPush`（后台预加载插件并参与主搜索推荐）
-- 尚未实现 `createBrowserWindow` / `sendToParent` 子窗口与完整 Electron BrowserWindow / IPC 能力
+- 子窗口支持常用 BrowserWindow 方法，但尚未覆盖完整 Electron BrowserWindow / WebContents / IPC 能力
 - preload 运行在独立 Node/Bun 进程，无法直接使用 DOM
 - preload 进程依赖本机可用的 Bun 或 Node，未安装时会退化为不可用
 - 超级面板（划词选中触发）、`zbrowser`、`runFFmpeg`、AI 模型调用、`dbCryptoStorage`、`startDrag`、`findInPage` 与桌面录屏源尚未覆盖

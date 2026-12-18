@@ -92,3 +92,19 @@ export function pluginWebviewSrc(plugin: InstalledPlugin): string | null {
   return url || null;
 }
 
+export function pluginRelativeUrl(plugin: InstalledPlugin, rawUrl: string): string | null {
+  const value = rawUrl.trim();
+  if (!value) return null;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(value)) return null;
+  const suffixIndex = value.search(/[?#]/);
+  const pathPart = suffixIndex >= 0 ? value.slice(0, suffixIndex) : value;
+  const suffix = suffixIndex >= 0 ? value.slice(suffixIndex) : "";
+  let relative = pathPart.replace(/^\.?\//, "").replace(/^\/+/, "");
+  if (!relative || relative.endsWith("/")) relative += "index.html";
+  const encodedPath = relative
+    .split("/")
+    .map((segment) => encodeURIComponent(segment))
+    .join("/");
+  return System.pluginUrl(plugin.id, `${encodedPath}${suffix}`) || null;
+}
+

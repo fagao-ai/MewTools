@@ -4,6 +4,8 @@
   const APP_VERSION = __MEW_VERSION__;
   const IS_DEV = __MEW_DEV__;
   const WINDOW_TYPE = __MEW_WINDOW_TYPE__;
+  const WINDOW_ID = __MEW_WINDOW_ID__;
+  const WEB_CONTENTS_ID = __MEW_WEB_CONTENTS_ID__;
   const NATIVE_ID = __MEW_NATIVE_ID__;
   const INITIAL_DATA = __PLUGIN_DATA__;
   const PRELOAD_GLOBALS = __PRELOAD_GLOBALS__;
@@ -14,7 +16,9 @@
     paths: {},
     appPath: "",
     nativeId: NATIVE_ID,
+    windowId: WINDOW_ID,
     windowType: WINDOW_TYPE,
+    webContentsId: WEB_CONTENTS_ID,
     features: [],
     systemInfo: {},
     clipboardFiles: [],
@@ -31,11 +35,15 @@
   let themeCallback = null;
   let pendingEnter = null;
   let pendingOut = null;
+  let extraHostHandler = null;
 
   function post(message) {
-    if (window.nsh && typeof window.nsh.postMessage === "function") {
-      window.nsh.postMessage(JSON.stringify(message));
-    }
+    if (!window.nsh || typeof window.nsh.postMessage !== "function") return;
+    const payload =
+      message && typeof message === "object"
+        ? Object.assign({}, message, { windowId: WINDOW_ID })
+        : message;
+    window.nsh.postMessage(JSON.stringify(payload));
   }
 
   function rpc(method, args) {
@@ -64,7 +72,13 @@
   });
 
   const sidecarCallbacks = new Map();
-  let sidecarCallbackId = 0;
+  let sidecarCallbackId = (function () {
+    let hash = 0;
+    for (let index = 0; index < WINDOW_ID.length; index += 1) {
+      hash = (hash * 31 + WINDOW_ID.charCodeAt(index)) >>> 0;
+    }
+    return (hash % 100000) * 1000;
+  })();
   let installPreloadGlobals = () => {};
 
   function applyTheme(dark) {
@@ -116,6 +130,14 @@
       void handlePreloadHostCall(message.payload && message.payload.request);
     } else if (message.method === "__installPreloadGlobals") {
       installPreloadGlobals(message.payload);
+    } else if (
+      message.method === "__ipcMessage" ||
+      message.method === "__browserWindowReady" ||
+      message.method === "__browserWindowError" ||
+      message.method === "__browserWindowClosed" ||
+      message.method === "__browserWindowState"
+    ) {
+      if (typeof extraHostHandler === "function") extraHostHandler(message);
     }
   };
 
@@ -677,8 +699,13 @@
     rpc,
     post,
     PLUGIN_BASE,
+    WINDOW_ID,
+    WEB_CONTENTS_ID,
     getDark: () => currentDark,
     base64Url,
+    setHostHandler: (handler) => {
+      extraHostHandler = handler;
+    },
   });
   delete window.__mewtoolsInstallSystem;
   const hostTargets = new Map([
@@ -779,6 +806,12 @@
       case "copyFiles": return apis.copyFiles(args[0]);
       case "getCopyedFiles": return apis.getCopyedFiles();
       case "screenCapture": return apis.screenCapture();
+      case "ipcSendTo":
+        post({ method: "ipcSendTo", args: [args[0], args[1], args[2] || []] });
+        return true;
+      case "sendToParent":
+        post({ method: "sendToParent", args: [args[0], args[1] || []] });
+        return true;
       default: {
         const fn = apis[method];
         if (typeof fn !== "function") throw new Error(`unsupported preload host method: ${method}`);
@@ -894,7 +927,7 @@
       while (true) {
         try {
           const response = await fetch(
-            `${location.origin}${PLUGIN_BASE}__mewtools__/events?since=${since}`,
+            `${location.origin}${PLUGIN_BASE}__mewtools__/events?since=${since}&window=${encodeURIComponent(WINDOW_ID)}`,
             { cache: "no-store" },
           );
           if (!response.ok) throw new Error("host event request failed");

@@ -139,7 +139,7 @@ pub fn respond_host_call(plugin_id: &str, request_id: &str, response: serde_json
 }
 
 fn enqueue_event(plugin_id: &str, payload: serde_json::Value) {
-    crate::plugin_server::push_event(
+    crate::plugin_server::broadcast_event(
         plugin_id,
         serde_json::json!({
             "pluginId": plugin_id,
@@ -344,7 +344,7 @@ fn spawn_process(
                         .unwrap_or(serde_json::Value::Null);
                     if let Some(request_id) = request.get("id").and_then(serde_json::Value::as_str) {
                         register_host_reply(&plugin_id, request_id, reader_stdin.clone());
-                        crate::plugin_server::push_event(
+                        crate::plugin_server::broadcast_event(
                             &plugin_id,
                             serde_json::json!({
                                 "pluginId": plugin_id,

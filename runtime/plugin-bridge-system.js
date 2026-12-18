@@ -39,7 +39,19 @@
   }
 
   window.__mewtoolsInstallSystem = function installSystem(ctx) {
-    const { apis, runtime, clone, rpc, post, PLUGIN_BASE, getDark, base64Url } = ctx;
+    const {
+      apis,
+      runtime,
+      clone,
+      rpc,
+      post,
+      PLUGIN_BASE,
+      WINDOW_ID,
+      WEB_CONTENTS_ID,
+      getDark,
+      base64Url,
+      setHostHandler,
+    } = ctx;
 
     function invokeHostSync(method, args) {
       if (location.protocol !== "http:" && location.protocol !== "https:") {
@@ -227,6 +239,10 @@
 
     apis.getNativeId = () => String(runtime.nativeId || "");
     apis.getWindowType = () => String(runtime.windowType || "main");
+    apis.getWebContentsId = () => Number(runtime.webContentsId || WEB_CONTENTS_ID || 1);
+    apis.sendToParent = (channel, ...args) => {
+      post({ method: "sendToParent", args: [String(channel), args] });
+    };
     apis.getThemeInfo = () => {
       const dark = !!getDark();
       return {
@@ -261,6 +277,414 @@
       post({ method: "hideMainWindowTypeString", args: [String(text == null ? "" : text)] });
       return true;
     };
+
+    const browserWindows = new Map();
+    const browserWindowReadyCallbacks = new Map();
+    let browserWindowSequence = 0;
+    let windowSeed = 0;
+    for (let index = 0; index < WINDOW_ID.length; index += 1) {
+      windowSeed = (windowSeed * 31 + WINDOW_ID.charCodeAt(index)) >>> 0;
+    }
+
+    function windowNumber(value, fallback) {
+      const number = Number(value);
+      return Number.isFinite(number) ? number : fallback;
+    }
+
+    function browserWindowState(options) {
+      return {
+        destroyed: false,
+        visible: options.show !== false,
+        focused: false,
+        maximized: false,
+        minimized: false,
+        fullscreen: false,
+        alwaysOnTop: options.alwaysOnTop === true,
+        resizable: options.resizable !== false,
+        movable: options.movable !== false,
+        minimizable: options.minimizable !== false,
+        maximizable: options.maximizable !== false,
+        closable: options.closable !== false,
+        focusable: options.focusable !== false,
+        hasShadow: options.hasShadow !== false,
+        enabled: true,
+        kiosk: false,
+        opacity: windowNumber(options.opacity, 1),
+        backgroundColor: typeof options.backgroundColor === "string" ? options.backgroundColor : "",
+        title: options.title == null ? "" : String(options.title),
+        bounds: {
+          x: windowNumber(options.x ?? (options.bounds && options.bounds.x), 0),
+          y: windowNumber(options.y ?? (options.bounds && options.bounds.y), 0),
+          width: Math.max(200, windowNumber(options.width ?? (options.bounds && options.bounds.width), 800)),
+          height: Math.max(120, windowNumber(options.height ?? (options.bounds && options.bounds.height), 600)),
+        },
+        minimumSize: null,
+        maximumSize: null,
+      };
+    }
+
+    function buildBrowserWindow(windowId, webContentsId, state) {
+      const listeners = new Map();
+      const postCall = (method, args) =>
+        post({ method: "browserWindowCall", args: [windowId, method, args || []] });
+      const emit = (event, payload) => {
+        const handlers = listeners.get(event);
+        if (!handlers) return;
+        for (const listener of [...handlers]) {
+          try {
+            listener(payload);
+          } catch (_) {
+            // Plugin listeners must not break the bridge.
+          }
+        }
+      };
+      const updateBounds = (bounds) => {
+        if (!bounds || typeof bounds !== "object") return;
+        for (const key of ["x", "y", "width", "height"]) {
+          if (bounds[key] != null && Number.isFinite(Number(bounds[key]))) {
+            state.bounds[key] = Number(bounds[key]);
+          }
+        }
+        postCall("setBounds", [clone(state.bounds)]);
+      };
+      const updateSize = (width, height) => {
+        if (Number.isFinite(Number(width))) state.bounds.width = Math.max(1, Number(width));
+        if (Number.isFinite(Number(height))) state.bounds.height = Math.max(1, Number(height));
+        postCall("setBounds", [clone(state.bounds)]);
+      };
+      const updatePosition = (x, y) => {
+        if (Number.isFinite(Number(x))) state.bounds.x = Number(x);
+        if (Number.isFinite(Number(y))) state.bounds.y = Number(y);
+        postCall("setBounds", [clone(state.bounds)]);
+      };
+      const markClosed = () => {
+        if (state.destroyed) return;
+        state.destroyed = true;
+        emit("closed", {});
+      };
+
+      const handle = {
+        id: webContentsId,
+        get windowId() {
+          return windowId;
+        },
+        isDestroyed: () => state.destroyed,
+        destroy: () => {
+          if (state.destroyed) return;
+          state.destroyed = true;
+          postCall("close", []);
+          emit("closed", {});
+        },
+        close: () => {
+          if (state.destroyed) return;
+          state.destroyed = true;
+          postCall("close", []);
+          emit("closed", {});
+        },
+        focus: () => {
+          state.focused = true;
+          postCall("focus", []);
+        },
+        blur: () => {
+          state.focused = false;
+          postCall("blur", []);
+        },
+        isFocused: () => state.focused,
+        show: () => {
+          state.visible = true;
+          postCall("show", []);
+        },
+        showInactive: () => {
+          state.visible = true;
+          postCall("showInactive", []);
+        },
+        hide: () => {
+          state.visible = false;
+          postCall("hide", []);
+        },
+        isVisible: () => state.visible,
+        maximize: () => {
+          state.maximized = true;
+          state.minimized = false;
+          postCall("maximize", []);
+        },
+        unmaximize: () => {
+          state.maximized = false;
+          postCall("unmaximize", []);
+        },
+        isMaximized: () => state.maximized,
+        minimize: () => {
+          state.minimized = true;
+          postCall("minimize", []);
+        },
+        restore: () => {
+          state.minimized = false;
+          postCall("restore", []);
+        },
+        isMinimized: () => state.minimized,
+        setFullScreen: (flag) => {
+          state.fullscreen = !!flag;
+          postCall("setFullScreen", [!!flag]);
+        },
+        isFullScreen: () => state.fullscreen,
+        setSimpleFullScreen: (flag) => {
+          state.fullscreen = !!flag;
+          postCall("setFullScreen", [!!flag]);
+        },
+        isSimpleFullScreen: () => state.fullscreen,
+        isNormal: () => !state.maximized && !state.minimized && !state.fullscreen,
+        setBounds: (bounds) => updateBounds(bounds),
+        getBounds: () => clone(state.bounds),
+        getNormalBounds: () => clone(state.bounds),
+        getContentBounds: () => clone(state.bounds),
+        setContentBounds: (bounds) => updateBounds(bounds),
+        setSize: (width, height) => updateSize(width, height),
+        getSize: () => [state.bounds.width, state.bounds.height],
+        setContentSize: (width, height) => updateSize(width, height),
+        getContentSize: () => [state.bounds.width, state.bounds.height],
+        setPosition: (x, y) => updatePosition(x, y),
+        getPosition: () => [state.bounds.x, state.bounds.y],
+        setMinimumSize: (width, height) => {
+          state.minimumSize = [windowNumber(width, 0), windowNumber(height, 0)];
+          postCall("setMinimumSize", state.minimumSize);
+        },
+        getMinimumSize: () => clone(state.minimumSize) || [0, 0],
+        setMaximumSize: (width, height) => {
+          state.maximumSize = [windowNumber(width, 0), windowNumber(height, 0)];
+          postCall("setMaximumSize", state.maximumSize);
+        },
+        getMaximumSize: () => clone(state.maximumSize) || [0, 0],
+        setTitle: (title) => {
+          state.title = title == null ? "" : String(title);
+          postCall("setTitle", [state.title]);
+        },
+        getTitle: () => state.title,
+        setAlwaysOnTop: (flag) => {
+          state.alwaysOnTop = !!flag;
+          postCall("setAlwaysOnTop", [!!flag]);
+        },
+        isAlwaysOnTop: () => state.alwaysOnTop,
+        setResizable: (flag) => {
+          state.resizable = !!flag;
+          postCall("setResizable", [!!flag]);
+        },
+        isResizable: () => state.resizable,
+        setMovable: (flag) => {
+          state.movable = !!flag;
+          postCall("setMovable", [!!flag]);
+        },
+        isMovable: () => state.movable,
+        setMinimizable: (flag) => {
+          state.minimizable = !!flag;
+          postCall("setMinimizable", [!!flag]);
+        },
+        isMinimizable: () => state.minimizable,
+        setMaximizable: (flag) => {
+          state.maximizable = !!flag;
+          postCall("setMaximizable", [!!flag]);
+        },
+        isMaximizable: () => state.maximizable,
+        setClosable: (flag) => {
+          state.closable = !!flag;
+          postCall("setClosable", [!!flag]);
+        },
+        isClosable: () => state.closable,
+        setFocusable: (flag) => {
+          state.focusable = !!flag;
+          postCall("setFocusable", [!!flag]);
+        },
+        setSkipTaskbar: (flag) => postCall("setSkipTaskbar", [!!flag]),
+        setHasShadow: (flag) => {
+          state.hasShadow = !!flag;
+          postCall("setHasShadow", [!!flag]);
+        },
+        hasShadow: () => state.hasShadow,
+        setOpacity: (value) => {
+          state.opacity = windowNumber(value, state.opacity);
+          postCall("setOpacity", [state.opacity]);
+        },
+        getOpacity: () => state.opacity,
+        setEnabled: (flag) => {
+          state.enabled = !!flag;
+          postCall("setEnabled", [!!flag]);
+        },
+        isEnabled: () => state.enabled,
+        center: () => postCall("center", []),
+        moveTop: () => postCall("focus", []),
+        moveAbove: () => postCall("focus", []),
+        flashFrame: () => {},
+        setKiosk: (flag) => {
+          state.kiosk = !!flag;
+        },
+        isKiosk: () => state.kiosk,
+        isTabletMode: () => false,
+        setFullScreenable: () => {},
+        isFullScreenable: () => true,
+        setAspectRatio: () => {},
+        setBackgroundColor: (color) => {
+          state.backgroundColor = String(color || "");
+        },
+        getBackgroundColor: () => state.backgroundColor,
+        setVibrancy: () => {},
+        setTrafficLightPosition: () => {},
+        getTrafficLightPosition: () => ({ x: 0, y: 0 }),
+        setRepresentedFilename: () => {},
+        getRepresentedFilename: () => "",
+        setDocumentEdited: () => {},
+        isDocumentEdited: () => false,
+        setWindowButtonVisibility: () => {},
+        setVisibleOnAllWorkspaces: () => {},
+        isVisibleOnAllWorkspaces: () => false,
+        setIgnoreMouseEvents: () => {},
+        setContentProtection: () => {},
+        setAutoHideCursor: () => {},
+        setIcon: () => {},
+        previewFile: () => {},
+        closeFilePreview: () => {},
+        setProgressBar: () => {},
+        setShape: () => {},
+        setSheetOffset: () => {},
+        showDefinitionForSelection: () => {},
+        getNativeWindowHandle: () => webContentsId,
+        capturePage: () => Promise.resolve(null),
+        on: (event, listener) => {
+          if (typeof listener !== "function") return handle;
+          const key = String(event);
+          if (!listeners.has(key)) listeners.set(key, new Set());
+          listeners.get(key).add(listener);
+          return handle;
+        },
+        once: (event, listener) => {
+          if (typeof listener !== "function") return handle;
+          const wrapper = (...args) => {
+            handle.off(event, wrapper);
+            listener(...args);
+          };
+          return handle.on(event, wrapper);
+        },
+        off: (event, listener) => {
+          const key = String(event);
+          const handlers = listeners.get(key);
+          if (handlers) {
+            handlers.delete(listener);
+            if (handlers.size === 0) listeners.delete(key);
+          }
+          return handle;
+        },
+        removeListener: (event, listener) => handle.off(event, listener),
+        webContents: {
+          id: webContentsId,
+          send: (channel, ...args) =>
+            post({
+              method: "browserWindowWebContentsSend",
+              args: [windowId, String(channel), args],
+            }),
+          isDestroyed: () => state.destroyed,
+          isFocused: () => state.focused,
+          focus: () => handle.focus(),
+          openDevTools: () => {},
+          closeDevTools: () => {},
+          toggleDevTools: () => {},
+          reload: () => {},
+          isLoading: () => false,
+        },
+      };
+
+      browserWindows.set(windowId, { state, emit, markClosed });
+      return handle;
+    }
+
+    apis.createBrowserWindow = (url, options, callback) => {
+      const rawUrl = String(url == null ? "" : url).trim();
+      if (!rawUrl) {
+        throw new Error("createBrowserWindow: url 必须是非空字符串");
+      }
+      if (/^[a-z][a-z0-9+.-]*:/i.test(rawUrl)) {
+        throw new Error("createBrowserWindow: 仅支持插件内本地页面");
+      }
+      const normalizedOptions =
+        options && typeof options === "object" ? clone(options) : {};
+      const windowId = `browser-${Date.now().toString(36)}-${++browserWindowSequence}`;
+      const webContentsId = 1000 + (windowSeed % 100000) * 100 + browserWindowSequence;
+      const state = browserWindowState(normalizedOptions);
+      const handle = buildBrowserWindow(windowId, webContentsId, state);
+      if (typeof callback === "function") {
+        browserWindowReadyCallbacks.set(windowId, callback);
+      }
+      post({
+        method: "createBrowserWindow",
+        args: [
+          {
+            windowId,
+            webContentsId,
+            url: rawUrl,
+            options: normalizedOptions,
+          },
+        ],
+      });
+      return handle;
+    };
+
+    setHostHandler((message) => {
+      if (message.method === "__browserWindowReady") {
+        const payload = message.payload || {};
+        const record = browserWindows.get(String(payload.windowId || ""));
+        if (record) {
+          record.state.visible = true;
+          record.emit("ready-to-show", {});
+        }
+        const callback = browserWindowReadyCallbacks.get(String(payload.windowId || ""));
+        if (callback) {
+          browserWindowReadyCallbacks.delete(String(payload.windowId || ""));
+          queueMicrotask(() => {
+            try {
+              callback();
+            } catch (_) {
+              // Plugin callbacks are best-effort.
+            }
+          });
+        }
+        return;
+      }
+      if (message.method === "__browserWindowClosed") {
+        const payload = message.payload || {};
+        const record = browserWindows.get(String(payload.windowId || ""));
+        if (record) {
+          record.markClosed();
+          browserWindows.delete(String(payload.windowId || ""));
+        }
+        return;
+      }
+      if (message.method === "__browserWindowState") {
+        const payload = message.payload || {};
+        const record = browserWindows.get(String(payload.windowId || ""));
+        if (record && payload.state && typeof payload.state === "object") {
+          Object.assign(record.state, payload.state);
+        }
+        return;
+      }
+      if (message.method === "__browserWindowError") {
+        const payload = message.payload || {};
+        const windowId = String(payload.windowId || "");
+        browserWindowReadyCallbacks.delete(windowId);
+        console.error("createBrowserWindow failed:", payload.error || "unknown error");
+        return;
+      }
+      if (message.method === "__ipcMessage") {
+        const payload = message.payload || {};
+        const detail = {
+          channel: String(payload.channel || ""),
+          args: Array.isArray(payload.args) ? payload.args : [],
+          senderId: windowNumber(payload.senderId, 0),
+        };
+        try {
+          window.dispatchEvent(new CustomEvent("mewtools-ipc-message", { detail }));
+        } catch (_) {
+          // CustomEvent is optional in minimal webviews.
+        }
+        void rpc("preloadHostEvent", ["ipcMessage", detail]).catch(() => {});
+      }
+    });
 
     function currentFeatures() {
       return Array.isArray(runtime.features) ? runtime.features : [];
