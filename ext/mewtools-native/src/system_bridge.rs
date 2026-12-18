@@ -693,28 +693,75 @@ pub fn clipboard_image_data_url() -> String {
 
 #[cfg(target_os = "macos")]
 fn platform_file_icon(path: &Path) -> Option<String> {
-    let out_dir = temp_path("mewtools-icon", "dir");
-    std::fs::create_dir_all(&out_dir).ok()?;
-    let result = Command::new("/usr/bin/qlmanage")
-        .args(["-t", "-s", "128", "-o"])
-        .arg(&out_dir)
-        .arg(path)
+    if path.extension().is_some_and(|extension| extension == "app")
+        && let Some(icon) = macos_app_icon(path)
+    {
+        return Some(icon);
+    }
+    None
+}
+
+#[cfg(target_os = "macos")]
+fn macos_app_icon(app: &Path) -> Option<String> {
+    let resources = app.join("Contents/Resources");
+    let plist = app.join("Contents/Info.plist");
+    let mut candidates = Vec::new();
+    for key in ["CFBundleIconFile", "CFBundleIconName"] {
+        if let Some(name) = plutil_extract(&plist, key) {
+            let file = if name.ends_with(".icns") {
+                resources.join(&name)
+            } else {
+                resources.join(format!("{name}.icns"))
+            };
+            candidates.push(file);
+        }
+    }
+    if let Ok(entries) = std::fs::read_dir(&resources) {
+        let mut icons: Vec<PathBuf> = entries
+            .flatten()
+            .map(|entry| entry.path())
+            .filter(|path| {
+                path.extension()
+                    .is_some_and(|extension| extension.eq_ignore_ascii_case("icns"))
+            })
+            .collect();
+        icons.sort();
+        candidates.extend(icons);
+    }
+    candidates
+        .into_iter()
+        .find_map(|icon| icon.is_file().then(|| sips_png_data_url(&icon)).flatten())
+}
+
+#[cfg(target_os = "macos")]
+fn plutil_extract(plist: &Path, key: &str) -> Option<String> {
+    let output = Command::new("/usr/bin/plutil")
+        .args(["-extract", key, "raw", "-o", "-"])
+        .arg(plist)
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let value = String::from_utf8(output.stdout).ok()?;
+    let value = value.trim();
+    (!value.is_empty()).then(|| value.to_string())
+}
+
+#[cfg(target_os = "macos")]
+fn sips_png_data_url(icon: &Path) -> Option<String> {
+    let output = temp_path("mewtools-icon", "png");
+    let status = Command::new("/usr/bin/sips")
+        .args(["-s", "format", "png", "-Z", "128"])
+        .arg(icon)
+        .arg("--out")
+        .arg(&output)
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .status()
-        .ok()
-        .filter(|status| status.success())
-        .and_then(|_| {
-            std::fs::read_dir(&out_dir).ok()?.find_map(|entry| {
-                let candidate = entry.ok()?.path();
-                candidate
-                    .extension()
-                    .is_some_and(|extension| extension == "png")
-                    .then(|| data_url_from_file(&candidate))
-                    .flatten()
-            })
-        });
-    let _ = std::fs::remove_dir_all(&out_dir);
+        .ok()?;
+    let result = status.success().then(|| data_url_from_file(&output)).flatten();
+    let _ = std::fs::remove_file(&output);
     result
 }
 
@@ -891,6 +938,13 @@ mod tests {
         let url = data_url("text/plain", b"hello");
         assert_eq!(url, "data:text/plain;base64,aGVsbG8=");
         assert!(file_icon_data_url("/definitely/missing/path").is_empty());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn extracts_macos_app_icon() {
+        let url = file_icon_data_url("/System/Applications/Calculator.app");
+        assert!(url.starts_with("data:image/png;base64,"));
     }
 
     #[test]

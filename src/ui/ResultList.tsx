@@ -3,6 +3,7 @@ import type { SearchItem } from "../types";
 import { colors } from "../core/theme";
 import { items, selectedIndex, statusMessage } from "../core/state";
 import { executeItem } from "../core/actions";
+import { appIcon } from "../core/app_icons";
 
 const BADGES: Record<SearchItem["type"], string> = {
   app: "应用",
@@ -62,6 +63,9 @@ export function ResultList() {
 function ResultRow(props: { item: () => SearchItem }) {
   const item = () => props.item();
   const selected = () => items()[selectedIndex()]?.id === item().id;
+  const appPath = item().type === "app" ? item().path : undefined;
+  const loadedAppIcon = appPath ? appIcon(appPath) : null;
+  const icon = () => item().icon || (loadedAppIcon ? loadedAppIcon() : undefined);
   return (
     <View
       accessibilityLabel={item().name}
@@ -97,7 +101,7 @@ function ResultRow(props: { item: () => SearchItem }) {
         }}
       >
         <If
-          when={item().icon}
+          when={icon()}
           else={
             <Text style={{ fontSize: 14, fontWeight: "600", color: colors.primaryText() }}>
               {(item().name || "?")[0]}
