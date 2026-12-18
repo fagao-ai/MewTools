@@ -17,6 +17,7 @@ export const colors = {
   controlBg: () => (isDark() ? "rgba(255,255,255,0.06)" : "rgba(24,24,27,0.045)"),
   controlBorder: () => (isDark() ? "rgba(255,255,255,0.1)" : "rgba(24,24,27,0.08)"),
   controlHover: () => (isDark() ? "rgba(255,255,255,0.1)" : "rgba(24,24,27,0.07)"),
+  pluginBg: () => (isDark() ? "#1e1f23" : "#ffffff"),
   activeBg: () => (isDark() ? "rgba(16,185,129,0.14)" : "rgba(5,150,105,0.09)"),
   activeBorder: () => (isDark() ? "rgba(16,185,129,0.4)" : "rgba(5,150,105,0.3)"),
   primary: () => (isDark() ? "#34d399" : "#059669"),

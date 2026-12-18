@@ -29,7 +29,7 @@ export function PluginPanel() {
           borderRadius: 10,
           borderWidth: 1,
           borderColor: colors.controlBorder(),
-          backgroundImage: colors.avatarBg(),
+          backgroundColor: colors.pluginBg(),
           overflow: "hidden",
         }}
       >
