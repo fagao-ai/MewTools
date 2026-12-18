@@ -53,9 +53,7 @@ impl System {
 
     /// Whether the app runs as a development build.
     pub fn is_dev() -> bool {
-        nsh_core::element::app_info()
-            .map(|info| info.development)
-            .unwrap_or(cfg!(debug_assertions))
+        cfg!(debug_assertions)
     }
 
     /// Returns a standard user directory by Electron/uTools name.
@@ -77,16 +75,7 @@ impl System {
 
     /// Returns OS, user and app information as JSON.
     pub fn system_info() -> String {
-        let app = nsh_core::element::app_info();
-        let version = app
-            .as_ref()
-            .and_then(|info| info.version.clone())
-            .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string());
-        let is_dev = app
-            .as_ref()
-            .map(|info| info.development)
-            .unwrap_or(cfg!(debug_assertions));
-        system_bridge::system_info(&version, is_dev).to_string()
+        system_bridge::system_info(env!("CARGO_PKG_VERSION"), cfg!(debug_assertions)).to_string()
     }
 
     /// Reads the current file manager folder, falling back to cwd.

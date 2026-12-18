@@ -1,9 +1,10 @@
-import { Image, Text, View } from "nsh";
+import { Image, Scroll, Text, View } from "nsh";
 import type { SearchItem } from "../types";
 import { colors } from "../core/theme";
-import { items, selectedIndex, statusMessage } from "../core/state";
+import { items, recentExpanded, selectedIndex, statusMessage } from "../core/state";
 import { executeItem } from "../core/actions";
 import { appIcon } from "../core/app_icons";
+import { RECENT_VISIBLE } from "../core/usage";
 
 const BADGES: Record<SearchItem["type"], string> = {
   app: "应用",
@@ -51,12 +52,53 @@ function EmptyState() {
 export function ResultList() {
   return (
     <If when={items().length > 0} else={<EmptyState />}>
-      <View style={{ flex: 1, paddingHorizontal: 8, paddingTop: 6, paddingBottom: 4 }}>
+      <Scroll
+        style={{ flex: 1 }}
+        contentStyle={{ paddingHorizontal: 8, paddingTop: 2, paddingBottom: 4 }}
+      >
         <Each of={items().slice(0, 80)} key={(item) => item.id}>
           {(item) => <ResultRow item={item} />}
         </Each>
-      </View>
+      </Scroll>
     </If>
+  );
+}
+
+function SectionHeader(props: { item: () => SearchItem }) {
+  const item = () => props.item();
+  if (!item().sectionFirst) return null;
+  const title =
+    item().section === "recent"
+      ? "最近使用"
+      : item().section === "plugins"
+        ? "插件推荐"
+        : "剪贴板";
+  const total = item().sectionTotal || 0;
+  return (
+    <View
+      style={{
+        height: 30,
+        paddingHorizontal: 6,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+      }}
+    >
+      <Text style={{ fontSize: 11, fontWeight: "600", color: colors.secondary() }}>
+        {title}
+      </Text>
+      <If when={item().section === "recent" && total > RECENT_VISIBLE}>
+        <View
+          accessibilityLabel={recentExpanded() ? "收起最近使用" : "展开最近使用"}
+          style={{ paddingHorizontal: 6, paddingVertical: 3, borderRadius: 6 }}
+          onPress={() => recentExpanded.update((expanded) => !expanded)}
+        >
+          <Text style={{ fontSize: 10, fontWeight: "500", color: colors.secondary() }}>
+            {recentExpanded() ? "收起" : `展开 (${total})`}
+          </Text>
+        </View>
+      </If>
+    </View>
   );
 }
 
@@ -67,25 +109,27 @@ function ResultRow(props: { item: () => SearchItem }) {
   const loadedAppIcon = appPath ? appIcon(appPath) : null;
   const icon = () => item().icon || (loadedAppIcon ? loadedAppIcon() : undefined);
   return (
-    <View
-      accessibilityLabel={item().name}
-      style={{
-        height: 56,
-        paddingHorizontal: 10,
-        marginBottom: 3,
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 12,
-        borderRadius: 10,
-        borderWidth: 1,
-        borderColor: selected() ? colors.activeBorder() : "transparent",
-        backgroundColor: selected() ? colors.activeBg() : "transparent",
-      }}
-      onPress={() => {
-        const index = items().findIndex((candidate) => candidate.id === item().id);
-        if (index >= 0) executeItem(index);
-      }}
-    >
+    <>
+      <SectionHeader item={item} />
+      <View
+        accessibilityLabel={item().name}
+        style={{
+          height: 56,
+          paddingHorizontal: 10,
+          marginBottom: 3,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 12,
+          borderRadius: 10,
+          borderWidth: 1,
+          borderColor: selected() ? colors.activeBorder() : "transparent",
+          backgroundColor: selected() ? colors.activeBg() : "transparent",
+        }}
+        onPress={() => {
+          const index = items().findIndex((candidate) => candidate.id === item().id);
+          if (index >= 0) executeItem(index);
+        }}
+      >
       <View
         style={{
           width: 34,
@@ -148,6 +192,7 @@ function ResultRow(props: { item: () => SearchItem }) {
           {BADGES[item().type]}
         </Text>
       </View>
-    </View>
+      </View>
+    </>
   );
 }

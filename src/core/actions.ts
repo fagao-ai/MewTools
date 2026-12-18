@@ -23,10 +23,12 @@ import { notifyPluginOut, resetBridgeState, notifySubInput } from "./bridge";
 import { System as NativeSystem } from "mewtools-native";
 import { focusSearchInput, requestSearchFocus } from "./input";
 import { refreshList } from "./list";
+import { recordUsage } from "./usage";
 
 export function executeItem(index: number): void {
   const item = itemsAt(index);
   if (!item) return;
+  recordUsage(item, query());
   if (item.type === "plugin" && item.pluginId) {
     openPlugin(item.pluginId, undefined);
   } else if (item.type === "command" && item.pluginId && item.cmd) {

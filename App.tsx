@@ -14,6 +14,7 @@ import {
   mainWindow,
   pluginHeight,
   query,
+  recentExpanded,
   selectedIndex,
 } from "./src/core/state";
 import { SearchBar } from "./src/ui/SearchBar";
@@ -66,6 +67,11 @@ function showLauncher(): void {
   const window = mainWindow();
   if (!window) return;
   clearWindowTimers();
+  if (launcherMode() === "launcher") {
+    query.set("");
+    recentExpanded.set(false);
+    selectedIndex.set(0);
+  }
   window.show();
   window.focus();
   requestSearchFocus();

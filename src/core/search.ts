@@ -6,10 +6,18 @@ import type {
   PluginFeature,
   SearchItem,
 } from "../types";
-import { clipboardFiles, clipboardHistory, clipboardImage, clipboardText, plugins } from "./state";
-import { pluginIcon, pluginName } from "./plugin_loader";
-import { matchesSearch } from "./pinyin";
+import {
+  clipboardFiles,
+  clipboardHistory,
+  clipboardImage,
+  clipboardText,
+  plugins,
+  recentExpanded,
+} from "./state";
+import { findPlugin, pluginIcon, pluginName } from "./plugin_loader";
+import { matchesSearch, normalizeSearchText, scoreSearchText } from "./pinyin";
 import { evaluateExpression } from "./calculator";
+import { pluginUseCount, RECENT_VISIBLE, recentItems, usageRevision, usageStats } from "./usage";
 import {
   matchesFilesCommand,
   matchesOverCommand,
@@ -17,6 +25,20 @@ import {
 } from "./command_match";
 
 let cachedApps: SearchItem[] | null = null;
+
+interface RankedItem {
+  item: SearchItem;
+  score: number;
+  order: number;
+}
+
+const TYPE_ORDER: Record<SearchItem["type"], number> = {
+  app: 0,
+  plugin: 1,
+  command: 2,
+  clipboard: 3,
+  calculator: 4,
+};
 
 export function getApps(): SearchItem[] {
   if (cachedApps) return cachedApps;
@@ -58,7 +80,31 @@ function copyFiles(files: ClipboardFile[]): ClipboardFile[] {
   }));
 }
 
-function collectContextItems(plugin: InstalledPlugin, normalized: string, trimmedQuery: string): SearchItem[] {
+function rankScore(item: SearchItem, baseScore: number, normalizedQuery: string): number {
+  const stats = usageStats(item.id, normalizedQuery);
+  return (
+    baseScore +
+    (stats.preferred ? 2000 : 0) +
+    Math.min(8, Math.log2(1 + Math.max(0, stats.useCount)))
+  );
+}
+
+function sortRanked(ranked: RankedItem[]): SearchItem[] {
+  return ranked
+    .sort(
+      (left, right) =>
+        right.score - left.score ||
+        TYPE_ORDER[left.item.type] - TYPE_ORDER[right.item.type] ||
+        left.order - right.order,
+    )
+    .map((entry) => entry.item);
+}
+
+function collectContextItems(
+  plugin: InstalledPlugin,
+  normalized: string,
+  trimmedQuery: string,
+): SearchItem[] {
   const results: SearchItem[] = [];
   const pluginTitle = pluginName(plugin);
   const icon = pluginIcon(plugin);
@@ -152,72 +198,113 @@ function collectContextItems(plugin: InstalledPlugin, normalized: string, trimme
   return results;
 }
 
+function emptyQueryItems(): SearchItem[] {
+  const allRecent = recentItems(60)
+    .map((item) => {
+      if ((item.type === "plugin" || item.type === "command") && item.pluginId) {
+        const plugin = findPlugin(item.pluginId);
+        if (!plugin) return null;
+        return { ...item, icon: pluginIcon(plugin) };
+      }
+      return item;
+    })
+    .filter((item): item is SearchItem => item !== null);
+  const recentTotal = allRecent.length;
+  const recentVisible = recentExpanded() ? allRecent : allRecent.slice(0, RECENT_VISIBLE);
+  const recent = recentVisible.map((item, index) =>
+    index === 0
+      ? { ...item, section: "recent" as const, sectionFirst: true, sectionTotal: recentTotal }
+      : { ...item, section: "recent" as const },
+  );
+  const recentIds = new Set(allRecent.map((item) => item.id));
+
+  const pluginItems = plugins()
+    .map((plugin) => ({
+      id: `plugin:${plugin.id}`,
+      name: pluginName(plugin),
+      desc: plugin.manifest.description,
+      type: "plugin" as const,
+      pluginId: plugin.id,
+      icon: pluginIcon(plugin),
+    }))
+    .filter((item) => !recentIds.has(item.id))
+    .sort(
+      (left, right) =>
+        pluginUseCount(right.pluginId) - pluginUseCount(left.pluginId) ||
+        left.name.localeCompare(right.name, "zh-Hans-CN"),
+    )
+    .map((item, index) =>
+      index === 0
+        ? { ...item, section: "plugins" as const, sectionFirst: true }
+        : { ...item, section: "plugins" as const },
+    );
+
+  const clipboardItems = clipboardHistory()
+    .slice(0, 5)
+    .map((item) => ({
+      id: `clip:${item.id}`,
+      name: item.text.slice(0, 80),
+      desc: "剪贴板",
+      type: "clipboard" as const,
+    }))
+    .map((item, index) =>
+      index === 0
+        ? { ...item, section: "clipboard" as const, sectionFirst: true }
+        : { ...item, section: "clipboard" as const },
+    );
+
+  return [...recent, ...pluginItems, ...clipboardItems].slice(0, 100);
+}
+
 export function filterItems(query: string): SearchItem[] {
+  usageRevision();
   const trimmedQuery = query.trim();
-  const normalized = trimmedQuery.toLowerCase();
+  const normalized = normalizeSearchText(trimmedQuery);
+  if (!normalized) return emptyQueryItems();
+
+  const rankedNames: RankedItem[] = [];
   const contextItems: SearchItem[] = [];
-  for (const plugin of plugins()) {
-    contextItems.push(...collectContextItems(plugin, normalized, trimmedQuery));
-  }
+  let order = 0;
 
-  if (!normalized) {
-    return [
-      ...contextItems,
-      ...plugins().map((plugin) => ({
-        id: `plugin:${plugin.id}`,
-        name: pluginName(plugin),
-        desc: plugin.manifest.description,
-        type: "plugin" as const,
-        pluginId: plugin.id,
-        icon: pluginIcon(plugin),
-      })),
-      ...clipboardHistory().slice(0, 5).map((item) => ({
-        id: `clip:${item.id}`,
-        name: item.text.slice(0, 80),
-        desc: "剪贴板",
-        type: "clipboard" as const,
-      })),
-    ].slice(0, 100);
-  }
-
-  const results: SearchItem[] = [];
-  const calculated = evaluateExpression(query);
-  if (calculated !== null) {
-    results.push({
-      id: `calc:${query.trim()}`,
-      name: calculated,
-      desc: `计算器 · ${query.trim()}`,
-      type: "calculator",
-      value: calculated,
-    });
-  }
-  results.push(...contextItems);
   for (const app of getApps()) {
-    if (matchesSearch(app.name, normalized)) results.push(app);
+    const score = scoreSearchText(app.name, normalized);
+    if (score === null) continue;
+    rankedNames.push({ item: app, score: rankScore(app, score, normalized), order: order++ });
   }
+
   for (const plugin of plugins()) {
     const name = pluginName(plugin);
-    if (matchesSearch(name, normalized) || matchesSearch(plugin.id, normalized)) {
-      results.push({
+    const pluginScore = Math.max(
+      scoreSearchText(name, normalized) ?? -Infinity,
+      scoreSearchText(plugin.id, normalized) ?? -Infinity,
+    );
+    if (Number.isFinite(pluginScore)) {
+      const item: SearchItem = {
         id: `plugin:${plugin.id}`,
         name,
         desc: plugin.manifest.description,
         type: "plugin",
         pluginId: plugin.id,
         icon: pluginIcon(plugin),
+      };
+      rankedNames.push({
+        item,
+        score: rankScore(item, pluginScore, normalized),
+        order: order++,
       });
     }
+
     for (const feature of plugin.manifest.features || []) {
       for (const [index, rawCommand] of (feature.cmds || []).entries()) {
         if (commandType(feature, rawCommand) !== "text") continue;
         const command = asCommand(rawCommand);
-        if (!matchesSearch(command, normalized)) continue;
+        const score = scoreSearchText(command, normalized);
+        if (score === null) continue;
         let payload: unknown = "";
         if (command && trimmedQuery.toLowerCase().startsWith(command.toLowerCase())) {
-          const rest = trimmedQuery.slice(command.length).trim();
-          payload = rest;
+          payload = trimmedQuery.slice(command.length).trim();
         }
-        results.push({
+        const item: SearchItem = {
           id: `cmd:${plugin.id}:${feature.code}:${index}`,
           name: command,
           desc: feature.explain || name,
@@ -227,19 +314,62 @@ export function filterItems(query: string): SearchItem[] {
           cmdType: "text",
           payload,
           icon: pluginIcon(plugin),
-        });
+        };
+        rankedNames.push({ item, score: rankScore(item, score, normalized), order: order++ });
       }
     }
+    contextItems.push(...collectContextItems(plugin, normalized, trimmedQuery));
   }
-  for (const item of clipboardHistory()) {
-    if (matchesSearch(item.text, normalized)) {
-      results.push({
+
+  const bestMatches: RankedItem[] = [];
+  const recommendations: RankedItem[] = [];
+  contextItems.forEach((item, index) => {
+    const nameScore = scoreSearchText(item.name, normalized) ?? 0;
+    const entry = { item, score: rankScore(item, nameScore, normalized), order: index };
+    if (item.cmdType === "over") recommendations.push(entry);
+    else bestMatches.push(entry);
+  });
+
+  const clipboardMatches: RankedItem[] = [];
+  clipboardHistory().forEach((item, index) => {
+    const score = scoreSearchText(item.text.slice(0, 200), normalized);
+    if (score === null) return;
+    clipboardMatches.push({
+      item: {
         id: `clip:${item.id}`,
         name: item.text.slice(0, 80),
         desc: "剪贴板",
         type: "clipboard",
-      });
-    }
+      },
+      score,
+      order: index,
+    });
+  });
+
+  const results: SearchItem[] = [];
+  const calculated = evaluateExpression(query);
+  if (calculated !== null) {
+    results.push({
+      id: `calc:${trimmedQuery}`,
+      name: calculated,
+      desc: `计算器 · ${trimmedQuery}`,
+      type: "calculator",
+      value: calculated,
+    });
   }
-  return results.slice(0, 100);
+  results.push(
+    ...sortRanked(rankedNames),
+    ...sortRanked(bestMatches),
+    ...sortRanked(recommendations),
+    ...sortRanked(clipboardMatches),
+  );
+
+  const seen = new Set<string>();
+  return results
+    .filter((item) => {
+      if (seen.has(item.id)) return false;
+      seen.add(item.id);
+      return true;
+    })
+    .slice(0, 100);
 }

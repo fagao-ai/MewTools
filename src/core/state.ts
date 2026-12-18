@@ -12,6 +12,7 @@ import type { WindowRef } from "nsh/desktop";
 export const query = signal("");
 export const items = signal<SearchItem[]>([]);
 export const selectedIndex = signal(0);
+export const recentExpanded = signal(false);
 export const launcherMode = signal<LauncherMode>("launcher");
 export const activePlugin = signal<string | null>(null);
 export const activeCmd = signal<string | null>(null);

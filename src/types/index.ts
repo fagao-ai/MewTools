@@ -14,6 +14,9 @@ export interface SearchItem {
   value?: string;
   payload?: unknown;
   icon?: string;
+  section?: "recent" | "plugins" | "clipboard";
+  sectionFirst?: boolean;
+  sectionTotal?: number;
 }
 
 export interface PluginManifest {
