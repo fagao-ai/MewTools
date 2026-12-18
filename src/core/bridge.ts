@@ -25,6 +25,7 @@ import {
   setDynamicFeature,
 } from "./dynamic_features";
 import { planRedirect } from "./redirect";
+import { isPluginEnabled } from "./settings";
 import {
   applyBrowserWindowCall,
   browserWindowIdsForPlugin,
@@ -459,7 +460,8 @@ export async function handleRpc(data: string): Promise<void> {
         notifyRuntimeFeatures(pluginId);
         break;
       case "redirect": {
-        const plan = planRedirect(plugins(), getDynamicFeatures, args[0], args[1]);
+        const enabledPlugins = plugins().filter((plugin) => isPluginEnabled(plugin.id));
+        const plan = planRedirect(enabledPlugins, getDynamicFeatures, args[0], args[1]);
         if (plan.kind === "plugin") {
           if (activePlugin() && activePlugin() !== plan.pluginId) {
             notifyPluginOut({ isKill: false });

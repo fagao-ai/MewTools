@@ -125,3 +125,23 @@ export function recentItems(limit = 8): SearchItem[] {
     .slice(0, limit)
     .map((entry) => ({ ...entry.item }));
 }
+
+export function removePluginUsage(pluginId: string): void {
+  const current = loadState();
+  let changed = false;
+  for (const [key, entry] of Object.entries(current.entries)) {
+    if (entry.item.pluginId === pluginId) {
+      delete current.entries[key];
+      changed = true;
+    }
+  }
+  for (const [queryKey, itemId] of Object.entries(current.preferences)) {
+    if (!current.entries[itemId]) {
+      delete current.preferences[queryKey];
+      changed = true;
+    }
+  }
+  if (!changed) return;
+  saveState();
+  revision.update((value) => value + 1);
+}

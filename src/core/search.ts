@@ -27,6 +27,7 @@ import {
 } from "./command_match";
 import { activeWindowInfo } from "./active_window";
 import { featuresRevision, pluginFeatures } from "./dynamic_features";
+import { isPluginEnabled, settings } from "./settings";
 
 let cachedApps: SearchItem[] | null = null;
 
@@ -42,6 +43,7 @@ const TYPE_ORDER: Record<SearchItem["type"], number> = {
   command: 2,
   clipboard: 3,
   calculator: 4,
+  setting: 5,
 };
 
 export function getApps(): SearchItem[] {
@@ -215,6 +217,7 @@ function emptyQueryItems(): SearchItem[] {
   const allRecent = recentItems(60)
     .map((item) => {
       if ((item.type === "plugin" || item.type === "command") && item.pluginId) {
+        if (!isPluginEnabled(item.pluginId)) return null;
         const plugin = findPlugin(item.pluginId);
         if (!plugin) return null;
         return { ...item, icon: pluginIcon(plugin) };
@@ -235,6 +238,7 @@ function emptyQueryItems(): SearchItem[] {
 export function filterItems(query: string): SearchItem[] {
   usageRevision();
   featuresRevision();
+  settings();
   const trimmedQuery = query.trim();
   const normalized = normalizeSearchText(trimmedQuery);
   if (!normalized) return emptyQueryItems();
@@ -250,6 +254,7 @@ export function filterItems(query: string): SearchItem[] {
   }
 
   for (const plugin of plugins()) {
+    if (!isPluginEnabled(plugin.id)) continue;
     const name = pluginName(plugin);
     const pluginScore = Math.max(
       scoreSearchText(name, normalized) ?? -Infinity,
@@ -296,6 +301,25 @@ export function filterItems(query: string): SearchItem[] {
       }
     }
     contextItems.push(...collectContextItems(plugin, normalized, trimmedQuery));
+  }
+
+  const settingsScore = Math.max(
+    scoreSearchText("Mewtools 设置", normalized) ?? -Infinity,
+    scoreSearchText("设置", normalized) ?? -Infinity,
+    scoreSearchText("settings", normalized) ?? -Infinity,
+  );
+  if (Number.isFinite(settingsScore)) {
+    const item: SearchItem = {
+      id: "setting:open",
+      name: "Mewtools 设置",
+      desc: "快捷键、插件管理与启动设置",
+      type: "setting",
+    };
+    rankedNames.push({
+      item,
+      score: rankScore(item, settingsScore, normalized),
+      order: order++,
+    });
   }
 
   const bestMatches: RankedItem[] = [];

@@ -26,10 +26,17 @@ import { refreshList } from "./list";
 import { recordUsage } from "./usage";
 import { invalidateDynamicFeatures } from "./dynamic_features";
 import { closeBrowserWindowsForPlugin } from "./browser_windows";
+import { isPluginEnabled } from "./settings";
+import { openSettingsWindow } from "./settings_window";
 
 export function executeItem(index: number): void {
   const item = itemsAt(index);
   if (!item) return;
+  if (item.type === "setting") {
+    mainWindow()?.hide();
+    openSettingsWindow();
+    return;
+  }
   recordUsage(item, query());
   if (item.type === "plugin" && item.pluginId) {
     openPlugin(item.pluginId, undefined);
@@ -61,6 +68,10 @@ export function openPlugin(
   const plugin = findPlugin(pluginId);
   if (!plugin) {
     statusMessage.set("插件不存在");
+    return;
+  }
+  if (!isPluginEnabled(pluginId)) {
+    statusMessage.set("插件已禁用");
     return;
   }
   const previousPlugin = activePlugin();

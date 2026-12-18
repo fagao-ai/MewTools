@@ -1,4 +1,10 @@
-export type SearchItemType = "app" | "plugin" | "command" | "clipboard" | "calculator";
+export type SearchItemType =
+  | "app"
+  | "plugin"
+  | "command"
+  | "clipboard"
+  | "calculator"
+  | "setting";
 export type LauncherMode = "launcher" | "list" | "webview";
 
 export interface SearchItem {
@@ -79,6 +85,13 @@ export interface InstalledPlugin {
   id: string;
   dir: string;
   manifest: PluginManifest;
+}
+
+export interface AppSettings {
+  hotkey: string;
+  launchAtLogin: boolean;
+  disabledPlugins: string[];
+  uninstalledPlugins: string[];
 }
 
 export interface ClipboardItem {

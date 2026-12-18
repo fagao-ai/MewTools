@@ -281,9 +281,16 @@ fn marker_matches(existing: Option<&Value>, stamp: &Value) -> bool {
         && existing.get("modified") == stamp.get("modified")
 }
 
-fn import_archive(archive_path: &Path, target_root: &Path) -> Option<String> {
+fn import_archive(
+    archive_path: &Path,
+    target_root: &Path,
+    ignored: &HashSet<String>,
+) -> Option<String> {
     let manifest = read_manifest(archive_path).ok()?;
     let id = plugin_id(&manifest, archive_path);
+    if ignored.contains(&id) {
+        return None;
+    }
     let target = target_root.join(&id);
     let marker_path = target.join(MARKER_FILE);
     let stamp = source_stamp(archive_path)?;
@@ -322,7 +329,17 @@ fn import_archive(archive_path: &Path, target_root: &Path) -> Option<String> {
 
 /// Imports `.asar` plugin archives from `source_dir` into `target_root`,
 /// returning every plugin id found.
+#[cfg(test)]
 pub fn import_plugins(source_dir: &Path, target_root: &Path) -> Vec<String> {
+    import_plugins_except(source_dir, target_root, &HashSet::new())
+}
+
+/// Like [`import_plugins`], skipping plugin ids in `ignored`.
+pub fn import_plugins_except(
+    source_dir: &Path,
+    target_root: &Path,
+    ignored: &HashSet<String>,
+) -> Vec<String> {
     let Ok(entries) = std::fs::read_dir(source_dir) else {
         return Vec::new();
     };
@@ -341,7 +358,7 @@ pub fn import_plugins(source_dir: &Path, target_root: &Path) -> Vec<String> {
     let mut imported = Vec::new();
     let mut seen = HashSet::new();
     for archive in archives {
-        if let Some(id) = import_archive(&archive, target_root)
+        if let Some(id) = import_archive(&archive, target_root, ignored)
             && seen.insert(id.clone())
         {
             imported.push(id);

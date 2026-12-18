@@ -15,3 +15,9 @@ test("shows built-in calculator results", async () => {
   const texts = app.texts();
   expect(texts.includes("14")).toBeTruthy();
 });
+
+test("shows the settings entry in launcher search", async () => {
+  const app = await open(".");
+  await app.type("id:search-input", "设置");
+  expect(app.texts().includes("Mewtools 设置")).toBeTruthy();
+});

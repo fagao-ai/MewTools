@@ -314,6 +314,38 @@ pub fn storage_remove(namespace: &str, key: &str) -> Result<(), String> {
     remove(namespace, key).map(|_| ())
 }
 
+/// Removes every document in `namespace`.
+pub fn clear_namespace(namespace: &str) -> usize {
+    let documents = all_docs(namespace, "").unwrap_or_default();
+    let mut removed = 0;
+    for document in documents {
+        let Some(id) = document.get("_id").and_then(serde_json::Value::as_str) else {
+            continue;
+        };
+        if remove(namespace, id).is_ok() {
+            removed += 1;
+        }
+    }
+    removed
+}
+
+/// Clears all Mewtools-managed data for one plugin.
+pub fn clear_plugin(plugin_id: &str) -> bool {
+    if !crate::plugins::is_safe_plugin_id(plugin_id) {
+        return false;
+    }
+    for suffix in ["doc", "storage", "attachment", "features", "crypto"] {
+        clear_namespace(&format!("plugin/{plugin_id}/{suffix}"));
+    }
+    if let Some(data_dir) = data_dir() {
+        let plugin_data = data_dir.join("plugin-data").join(plugin_id);
+        if plugin_data.exists() && std::fs::remove_dir_all(plugin_data).is_err() {
+            return false;
+        }
+    }
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -434,6 +466,25 @@ mod tests {
             get(namespace, "legacy").expect("read migrated")["_rev"],
             serde_json::json!("7-supplied")
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn clears_namespaces_and_plugin_data() {
+        let _guard = test_guard();
+        let dir = temp_dir("clear");
+        init(&dir).expect("init data dir");
+        let namespace = "plugin/demo/storage";
+        storage_put(namespace, "one", serde_json::json!("1")).expect("put one");
+        storage_put(namespace, "two", serde_json::json!("2")).expect("put two");
+        assert_eq!(clear_namespace(namespace), 2);
+        assert!(all_docs(namespace, "").expect("all docs").is_empty());
+        let plugin_data = dir.join("plugin-data/demo");
+        std::fs::create_dir_all(&plugin_data).expect("create plugin data");
+        std::fs::write(plugin_data.join("file.txt"), b"data").expect("write plugin data");
+        assert!(clear_plugin("demo"));
+        assert!(!plugin_data.exists());
+        assert!(!clear_plugin("../escape"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

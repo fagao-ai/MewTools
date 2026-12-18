@@ -1,0 +1,165 @@
+import { signal } from "nsh";
+import { Application, GlobalShortcut } from "nsh/desktop";
+import { DocumentStore } from "mewtools-native";
+import type { AppSettings } from "../types";
+
+const NAMESPACE = "app";
+const STORAGE_KEY = "settings-v1";
+export const DEFAULT_HOTKEY = "alt+space";
+
+const DEFAULTS: AppSettings = {
+  hotkey: DEFAULT_HOTKEY,
+  launchAtLogin: false,
+  disabledPlugins: [],
+  uninstalledPlugins: [],
+};
+
+export const settings = signal<AppSettings>({ ...DEFAULTS });
+export const hotkeyStatus = signal<"idle" | "ok" | "failed">("idle");
+export const hotkeyError = signal("");
+
+let loaded = false;
+let registeredHotkey = "";
+let launcherCallback: (() => void) | null = null;
+
+function uniqueStrings(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return [...new Set(value.filter((item): item is string => typeof item === "string" && item.length > 0))];
+}
+
+function normalizeSettings(raw: Partial<AppSettings> | null | undefined): AppSettings {
+  const hotkey = typeof raw?.hotkey === "string" && raw.hotkey.trim() ? raw.hotkey.trim() : DEFAULT_HOTKEY;
+  return {
+    hotkey,
+    launchAtLogin: raw?.launchAtLogin === true,
+    disabledPlugins: uniqueStrings(raw?.disabledPlugins),
+    uninstalledPlugins: uniqueStrings(raw?.uninstalledPlugins),
+  };
+}
+
+function persist(next: AppSettings): void {
+  try {
+    DocumentStore.storagePut(NAMESPACE, STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // Settings remain available in memory even if persistence fails.
+  }
+}
+
+export function loadSettings(): AppSettings {
+  if (loaded) return settings();
+  loaded = true;
+  try {
+    const raw = DocumentStore.storageGet(NAMESPACE, STORAGE_KEY);
+    const parsed = JSON.parse(raw) as Partial<AppSettings> | null;
+    const next = normalizeSettings(parsed);
+    settings.set(next);
+    return next;
+  } catch {
+    settings.set({ ...DEFAULTS });
+    return settings();
+  }
+}
+
+export function updateSettings(patch: Partial<AppSettings>): AppSettings {
+  const next = normalizeSettings({ ...settings(), ...patch });
+  persist(next);
+  settings.set(next);
+  return next;
+}
+
+export function isPluginEnabled(pluginId: string): boolean {
+  return !settings().disabledPlugins.includes(pluginId);
+}
+
+export function normalizeHotkey(value: string): string {
+  return value
+    .trim()
+    .toLowerCase()
+    .split("+")
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .join("+");
+}
+
+export async function applyLauncherHotkey(
+  value: string,
+): Promise<{ ok: boolean; hotkey: string; error?: string }> {
+  const hotkey = normalizeHotkey(value);
+  if (!hotkey) {
+    const message = "快捷键不能为空";
+    hotkeyStatus.set("failed");
+    hotkeyError.set(message);
+    return { ok: false, hotkey: settings().hotkey, error: message };
+  }
+  if (hotkey === registeredHotkey) {
+    updateSettings({ hotkey });
+    hotkeyStatus.set("ok");
+    hotkeyError.set("");
+    return { ok: true, hotkey };
+  }
+  try {
+    const registered = await GlobalShortcut.register(hotkey, () => launcherCallback?.());
+    if (!registered) {
+      const message = "快捷键注册失败，可能已被其他应用占用";
+      hotkeyStatus.set("failed");
+      hotkeyError.set(message);
+      return { ok: false, hotkey: settings().hotkey, error: message };
+    }
+    if (registeredHotkey && registeredHotkey !== hotkey) {
+      GlobalShortcut.unregister(registeredHotkey);
+    }
+    registeredHotkey = hotkey;
+    updateSettings({ hotkey });
+    hotkeyStatus.set("ok");
+    hotkeyError.set("");
+    return { ok: true, hotkey };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    hotkeyStatus.set("failed");
+    hotkeyError.set(message);
+    return { ok: false, hotkey: settings().hotkey, error: message };
+  }
+}
+
+export async function initLauncherHotkey(callback: () => void): Promise<void> {
+  launcherCallback = callback;
+  loadSettings();
+  const preferred = normalizeHotkey(settings().hotkey) || DEFAULT_HOTKEY;
+  const result = await applyLauncherHotkey(preferred);
+  if (result.ok || preferred === DEFAULT_HOTKEY) return;
+  try {
+    const fallback = await GlobalShortcut.register(DEFAULT_HOTKEY, () => launcherCallback?.());
+    if (fallback) {
+      registeredHotkey = DEFAULT_HOTKEY;
+      hotkeyStatus.set("failed");
+      hotkeyError.set(`原快捷键不可用，已临时回退到 ${DEFAULT_HOTKEY}`);
+    }
+  } catch {
+    // Neither the preferred nor the default shortcut could be registered.
+  }
+}
+
+export async function setLaunchAtLogin(
+  enabled: boolean,
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    await Application.setLaunchAtLogin(enabled);
+    updateSettings({ launchAtLogin: enabled });
+    return { ok: true };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : String(error),
+    };
+  }
+}
+
+export async function refreshLaunchAtLogin(): Promise<boolean> {
+  try {
+    const enabled = await Application.launchAtLogin();
+    if (enabled !== settings().launchAtLogin) updateSettings({ launchAtLogin: enabled });
+    return enabled;
+  } catch {
+    return settings().launchAtLogin;
+  }
+}

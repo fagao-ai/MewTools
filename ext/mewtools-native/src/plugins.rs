@@ -1,5 +1,6 @@
 //! Plugin manifest discovery and safe resource resolution.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 const BUNDLED_PLUGINS: &[(&str, &str)] = &[
@@ -28,10 +29,46 @@ pub struct DiscoveredPlugin {
     pub manifest: serde_json::Value,
 }
 
+/// Whether a plugin id can safely name a direct child directory.
+pub fn is_safe_plugin_id(plugin_id: &str) -> bool {
+    !plugin_id.is_empty()
+        && plugin_id != "."
+        && plugin_id != ".."
+        && !plugin_id.contains('/')
+        && !plugin_id.contains('\\')
+        && !plugin_id.contains('\0')
+}
+
+/// Whether `plugin_id` is one of the bundled sample plugins.
+pub fn is_bundled_plugin_id(plugin_id: &str) -> bool {
+    BUNDLED_PLUGINS
+        .iter()
+        .any(|(path, _)| path.split('/').next() == Some(plugin_id))
+}
+
+/// Whether removing this plugin directory can be undone by re-importing.
+pub fn is_auto_imported(root: &Path, plugin_id: &str) -> bool {
+    if !is_safe_plugin_id(plugin_id) {
+        return false;
+    }
+    is_bundled_plugin_id(plugin_id)
+        || root
+            .join(plugin_id)
+            .join(".mewtools-asar.json")
+            .is_file()
+}
+
 /// Writes bundled sample plugins into `root`; existing plugin files are kept.
-pub fn install_bundled_plugins(root: &Path) -> bool {
+pub fn install_bundled_plugins(root: &Path, ignored: &HashSet<String>) -> bool {
     let mut ok = true;
     for (relative_path, content) in BUNDLED_PLUGINS {
+        if relative_path
+            .split('/')
+            .next()
+            .is_some_and(|id| ignored.contains(id))
+        {
+            continue;
+        }
         let path = root.join(relative_path);
         if path.exists() {
             continue;
@@ -47,6 +84,18 @@ pub fn install_bundled_plugins(root: &Path) -> bool {
         }
     }
     ok
+}
+
+/// Removes one plugin directory from `root`.
+pub fn remove_plugin(root: &Path, plugin_id: &str) -> bool {
+    if !is_safe_plugin_id(plugin_id) {
+        return false;
+    }
+    let dir = root.join(plugin_id);
+    if !dir.exists() {
+        return true;
+    }
+    std::fs::remove_dir_all(dir).is_ok()
 }
 
 pub fn scan_plugins(root: &Path) -> Vec<DiscoveredPlugin> {
@@ -138,5 +187,45 @@ pub fn mime_type(path: &Path) -> &'static str {
         "woff" => "font/woff",
         "woff2" => "font/woff2",
         _ => "application/octet-stream",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_dir(name: &str) -> PathBuf {
+        std::env::temp_dir().join(format!(
+            "mewtools-plugins-{name}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|value| value.as_nanos())
+                .unwrap_or_default()
+        ))
+    }
+
+    #[test]
+    fn validates_plugin_ids_for_directory_operations() {
+        assert!(is_safe_plugin_id("json-editor"));
+        assert!(!is_safe_plugin_id(""));
+        assert!(!is_safe_plugin_id("."));
+        assert!(!is_safe_plugin_id(".."));
+        assert!(!is_safe_plugin_id("a/b"));
+        assert!(!is_safe_plugin_id("a\\b"));
+    }
+
+    #[test]
+    fn bundled_install_and_remove_respect_ignored_ids() {
+        let root = temp_dir("bundled");
+        let mut ignored = HashSet::new();
+        ignored.insert("calculator".to_string());
+        assert!(install_bundled_plugins(&root, &ignored));
+        assert!(!root.join("calculator/plugin.json").exists());
+        assert!(root.join("json-formatter/plugin.json").exists());
+        assert!(remove_plugin(&root, "json-formatter"));
+        assert!(!root.join("json-formatter").exists());
+        assert!(!remove_plugin(&root, "../escape"));
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

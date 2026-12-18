@@ -16,10 +16,18 @@ mod system_bridge;
 
 use nsh_core::element::web_view;
 use nsh_core::prelude::*;
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 static PLUGIN_ROOT: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+fn parse_ignored(raw: &str) -> HashSet<String> {
+    serde_json::from_str::<Vec<String>>(raw)
+        .unwrap_or_default()
+        .into_iter()
+        .collect()
+}
 
 /// System and application services exposed to TSX.
 #[module]
@@ -41,14 +49,39 @@ impl System {
     }
 
     /// Installs the bundled sample plugins when they are missing.
-    pub fn install_bundled_plugins(root: String) -> bool {
-        plugins::install_bundled_plugins(Path::new(&root))
+    pub fn install_bundled_plugins(root: String, ignored: String) -> bool {
+        plugins::install_bundled_plugins(Path::new(&root), &parse_ignored(&ignored))
     }
 
     /// Imports `.asar` plugin packages from one directory into the plugin root.
-    pub fn import_ztools_plugins(source_dir: String, target_root: String) -> String {
-        let imported = asar::import_plugins(Path::new(&source_dir), Path::new(&target_root));
+    pub fn import_ztools_plugins(
+        source_dir: String,
+        target_root: String,
+        ignored: String,
+    ) -> String {
+        let imported = asar::import_plugins_except(
+            Path::new(&source_dir),
+            Path::new(&target_root),
+            &parse_ignored(&ignored),
+        );
         serde_json::to_string(&imported).unwrap_or_else(|_| "[]".into())
+    }
+
+    /// Removes one unpacked plugin directory under the configured plugin root.
+    pub fn remove_plugin(plugin_id: String) -> bool {
+        let root = PLUGIN_ROOT.lock().ok().and_then(|value| value.clone());
+        root.is_some_and(|root| plugins::remove_plugin(&root, &plugin_id))
+    }
+
+    /// Whether a plugin can be restored by re-importing bundled or ZTools archives.
+    pub fn is_imported_plugin(plugin_id: String) -> bool {
+        let root = PLUGIN_ROOT.lock().ok().and_then(|value| value.clone());
+        root.is_some_and(|root| plugins::is_auto_imported(&root, &plugin_id))
+    }
+
+    /// Clears one plugin's documents, storage, attachments, features and data directory.
+    pub fn clear_plugin_data(plugin_id: String) -> bool {
+        document_store::clear_plugin(&plugin_id)
     }
 
     /// Returns launchable applications found on the current OS.

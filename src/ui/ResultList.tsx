@@ -12,6 +12,7 @@ const BADGES: Record<SearchItem["type"], string> = {
   command: "命令",
   clipboard: "剪贴板",
   calculator: "计算",
+  setting: "设置",
 };
 
 interface ItemGroup {

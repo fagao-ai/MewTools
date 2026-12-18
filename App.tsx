@@ -1,9 +1,9 @@
 import { colorScheme, effect, mount, Text, View } from "nsh";
-import { Application, GlobalShortcut, Tray, Window } from "nsh/desktop";
+import { Application, Tray, Window } from "nsh/desktop";
 import trayIcon from "./assets/tray.png";
 import { colors } from "./src/core/theme";
 import { filterItems } from "./src/core/search";
-import { loadPlugins } from "./src/core/plugin_loader";
+import { initDataDirectory, loadPlugins } from "./src/core/plugin_loader";
 import { startClipboardMonitor } from "./src/core/clipboard_monitor";
 import { closePlugin } from "./src/core/actions";
 import { notifyThemeChange } from "./src/core/bridge";
@@ -27,6 +27,9 @@ import { PluginPanel } from "./src/ui/PluginPanel";
 import { ListMode } from "./src/ui/ListMode";
 import { PluginBrowserWindow } from "./src/ui/PluginBrowserWindow";
 import { invalidateActiveWindow } from "./src/core/active_window";
+import { initLauncherHotkey, loadSettings } from "./src/core/settings";
+import { openSettingsWindow, setSettingsWindowRenderer } from "./src/core/settings_window";
+import { SettingsWindow } from "./src/ui/SettingsWindow";
 
 const SEARCH_BAR_HEIGHT = 60;
 const FOOTER_HEIGHT = 37;
@@ -35,8 +38,28 @@ const CARD_HEIGHT = 74;
 const CARD_GAP = 4;
 const SECTION_HEADER_HEIGHT = 30;
 
+initDataDirectory();
+loadSettings();
 loadPlugins();
 startClipboardMonitor();
+
+setSettingsWindowRenderer(() =>
+  Window.open(() => <SettingsWindow />, {
+    id: "settings",
+    title: "Mewtools 设置",
+    defaultSize: { width: 780, height: 580 },
+    defaultPosition: "center",
+    frame: "default",
+    resizable: true,
+    minimizable: true,
+    maximizable: false,
+    closable: true,
+    taskbar: true,
+    level: "normal",
+    shadow: true,
+    closeOnPress: true,
+  }),
+);
 
 setPluginBrowserWindowRenderer((init) => {
   const options = init.options;
@@ -71,7 +94,7 @@ function windowDimension(value: unknown, fallback: number, minimum: number): num
   return Number.isFinite(number) ? Math.max(minimum, Math.round(number)) : fallback;
 }
 
-void GlobalShortcut.register("alt+space", showLauncher);
+void initLauncherHotkey(showLauncher);
 
 effect(() => {
   const mode = launcherMode();
@@ -292,6 +315,7 @@ function LauncherTray() {
     onClick: () => showLauncher(),
     menu: [
       { label: "打开 Mewtools", onSelect: showLauncher },
+      { label: "设置…", onSelect: openSettingsWindow },
       { type: "separator" },
       { label: "退出", onSelect: () => Application.quit() },
     ],

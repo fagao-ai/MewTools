@@ -2,6 +2,7 @@ import { homedir } from "os";
 import { DocumentStore, System } from "mewtools-native";
 import type { InstalledPlugin } from "../types";
 import { plugins } from "./state";
+import { loadSettings, settings } from "./settings";
 
 const iconCache = new Map<string, string | undefined>();
 
@@ -16,19 +17,22 @@ export function initDataDirectory(): void {
 
 export async function loadPlugins(): Promise<void> {
   initDataDirectory();
+  loadSettings();
   iconCache.clear();
   const root = `${homedir()}/.mewtools/plugins`;
+  const ignored = JSON.stringify(settings().uninstalledPlugins);
   System.setPluginRoot(root);
-  System.installBundledPlugins(root);
+  System.installBundledPlugins(root, ignored);
   try {
-    System.importZtoolsPlugins(`${homedir()}/.ztools/plugins`, root);
-    System.importZtoolsPlugins(root, root);
+    System.importZtoolsPlugins(`${homedir()}/.ztools/plugins`, root, ignored);
+    System.importZtoolsPlugins(root, root, ignored);
   } catch {
     // Import failures should not block already installed plugins.
   }
   try {
+    const uninstalled = new Set(settings().uninstalledPlugins);
     const list = JSON.parse(System.scanPlugins(root)) as InstalledPlugin[];
-    plugins.set(list);
+    plugins.set(list.filter((plugin) => !uninstalled.has(plugin.id)));
   } catch {
     plugins.set([]);
   }
