@@ -3,6 +3,7 @@
 mod active_window;
 mod app_discovery;
 mod asar;
+mod crypto_store;
 mod device_id;
 mod dialogs;
 mod document_store;
@@ -228,6 +229,12 @@ impl System {
     /// Returns a plugin's `db`/`dbStorage` snapshot as JSON.
     pub fn plugin_snapshot(plugin_id: String) -> String {
         serde_json::to_string(&document_store::snapshot(&plugin_id))
+            .unwrap_or_else(|_| "{}".into())
+    }
+
+    /// Returns a plugin's decrypted `dbCryptoStorage` snapshot as JSON.
+    pub fn plugin_crypto_snapshot(plugin_id: String) -> String {
+        serde_json::to_string(&crypto_store::snapshot(&plugin_id))
             .unwrap_or_else(|_| "{}".into())
     }
 
@@ -577,6 +584,7 @@ fn bridge_script(
     let (cursor_x, cursor_y) = system_bridge::cursor_position();
     let dynamic_features = plugin_features::load(plugin_id);
     let displays = display_snapshot();
+    let crypto = crypto_store::snapshot(plugin_id);
     let runtime = serde_json::json!({
         "paths": paths,
         "appPath": system_bridge::app_path(),
@@ -585,6 +593,7 @@ fn bridge_script(
         "windowType": window_type,
         "webContentsId": web_contents_id,
         "features": dynamic_features.clone(),
+        "crypto": crypto.clone(),
         "systemInfo": system_bridge::system_info(&app_version, is_dev),
         "clipboardFiles": system_bridge::clipboard_files(),
         "cursor": { "x": cursor_x, "y": cursor_y },
@@ -602,6 +611,7 @@ fn bridge_script(
         "windowType": window_type,
         "webContentsId": web_contents_id,
         "features": dynamic_features,
+        "crypto": crypto,
         "cursor": { "x": cursor_x, "y": cursor_y },
         "displays": displays,
         "paths": paths,

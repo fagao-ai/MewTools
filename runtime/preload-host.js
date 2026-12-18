@@ -16,6 +16,7 @@ const featureCache = new Map();
 for (const feature of Array.isArray(runtimeInfo.features) ? runtimeInfo.features : []) {
   if (feature && typeof feature.code === "string") featureCache.set(feature.code, feature);
 }
+const cryptoCache = new Map(Object.entries(runtimeInfo.crypto || {}));
 
 const rawStdoutWrite = process.stdout.write.bind(process.stdout);
 process.stdout.write = function (chunk, encoding, callback) {
@@ -76,6 +77,7 @@ function isThenable(value) {
 const exposedGlobals = {};
 let enterListener = null;
 let outListener = null;
+let findInPageListener = null;
 const pendingEnter = [];
 const pendingOut = [];
 let hostSequence = 0;
@@ -176,6 +178,14 @@ const hostMethods = {
   isPurchasedUser: () => false,
   fetchUserServerTemporaryToken: () => Promise.reject(new Error("Mewtools 未登录")),
   getPathForFile: () => "",
+  findInPage: (text, options) => hostCall("findInPage", [text, options]),
+  stopFindInPage: (action) => hostCall("stopFindInPage", [action]),
+  onFindInPageResult: (callback) => {
+    if (typeof callback === "function") findInPageListener = callback;
+  },
+  offFindInPageResult: (callback) => {
+    if (!callback || findInPageListener === callback) findInPageListener = null;
+  },
   getPath: syncPath,
   getAppPath: () => runtimeInfo.appPath || "",
   getSystemInfo: () => runtimeInfo.systemInfo || {},
@@ -317,6 +327,24 @@ const hostMethods = {
       const name = String(key);
       storageCache.delete(name);
       void hostCall("dbStorageRemove", [name]);
+      return true;
+    },
+  },
+  dbCryptoStorage: {
+    getItem(key) {
+      const name = String(key);
+      return cryptoCache.has(name) ? cloneValue(cryptoCache.get(name)) : null;
+    },
+    setItem(key, value) {
+      const name = String(key);
+      cryptoCache.set(name, cloneValue(value));
+      void hostCall("dbCryptoStoragePut", [name, value]);
+      return true;
+    },
+    removeItem(key) {
+      const name = String(key);
+      cryptoCache.delete(name);
+      void hostCall("dbCryptoStorageRemove", [name]);
       return true;
     },
   },
@@ -527,6 +555,19 @@ function dispatchHostEvent(kind, payload) {
     else pendingOut.push(payload);
   } else if (kind === "ipcMessage") {
     sharedElectron.ipcRenderer.dispatch(payload);
+  } else if (kind === "findInPageResult") {
+    if (typeof findInPageListener === "function") {
+      try {
+        findInPageListener(payload);
+      } catch (error) {
+        process.stderr.write(`findInPage listener failed: ${error && error.message ? error.message : error}\n`);
+      }
+    }
+  } else if (kind === "cryptoUpdate") {
+    if (payload && typeof payload === "object" && typeof payload.key === "string") {
+      if (payload.removed) cryptoCache.delete(payload.key);
+      else cryptoCache.set(payload.key, cloneValue(payload.value));
+    }
   }
 }
 
@@ -560,6 +601,12 @@ lineReader.on("line", async (line) => {
           featureCache.clear();
           for (const feature of request.args[0].features) {
             if (feature && typeof feature.code === "string") featureCache.set(feature.code, feature);
+          }
+        }
+        if (request.args?.[0] && request.args[0].crypto && typeof request.args[0].crypto === "object") {
+          cryptoCache.clear();
+          for (const [key, value] of Object.entries(request.args[0].crypto)) {
+            cryptoCache.set(key, value);
           }
         }
         result = serializeGlobals();

@@ -64,6 +64,15 @@ function preloadRuntimeInfo(pluginId: string): Record<string, unknown> {
   } catch {
     cursor = { x: 0, y: 0 };
   }
+  let crypto: Record<string, unknown> = {};
+  try {
+    const parsed = JSON.parse(System.pluginCryptoSnapshot(pluginId)) as unknown;
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      crypto = parsed as Record<string, unknown>;
+    }
+  } catch {
+    crypto = {};
+  }
   let displayList: unknown[] = [];
   try {
     displayList = displays().map((display) => ({
@@ -110,6 +119,7 @@ function preloadRuntimeInfo(pluginId: string): Record<string, unknown> {
     features: getDynamicFeatures(pluginId),
     displays: displayList,
     cursor,
+    crypto,
     paths,
     appPath: System.appPath(),
     systemInfo,

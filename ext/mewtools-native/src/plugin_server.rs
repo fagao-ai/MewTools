@@ -328,6 +328,32 @@ fn handle_host_call(stream: &mut TcpStream, plugin_id: &str, query: &str) {
                 crate::system_bridge::file_icon_data_url(path),
             ))
         }
+        "dbCryptoGet" => {
+            let key = args
+                .first()
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("");
+            Ok(crate::crypto_store::get(plugin_id, key))
+        }
+        "dbCryptoPut" => {
+            let key = args
+                .first()
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("");
+            let value = args.get(1).cloned().unwrap_or(serde_json::Value::Null);
+            Ok(serde_json::json!(crate::crypto_store::put(
+                plugin_id, key, &value
+            )))
+        }
+        "dbCryptoRemove" => {
+            let key = args
+                .first()
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("");
+            Ok(serde_json::json!(crate::crypto_store::remove(
+                plugin_id, key
+            )))
+        }
         "setFeature" => {
             let feature = args.first().cloned().unwrap_or(serde_json::Value::Null);
             Ok(crate::plugin_features::set(plugin_id, &feature))

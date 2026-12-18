@@ -812,6 +812,12 @@
       case "sendToParent":
         post({ method: "sendToParent", args: [args[0], args[1] || []] });
         return true;
+      case "dbCryptoStoragePut":
+        return apis.dbCryptoStorage.setItem(args[0], args[1]);
+      case "dbCryptoStorageGet":
+        return apis.dbCryptoStorage.getItem(args[0]);
+      case "dbCryptoStorageRemove":
+        return apis.dbCryptoStorage.removeItem(args[0]);
       default: {
         const fn = apis[method];
         if (typeof fn !== "function") throw new Error(`unsupported preload host method: ${method}`);

@@ -39,6 +39,7 @@ Mewtools 在 WebView 注入 `window.mewtools`，并同时挂载可扩展别名 `
 - 附件支持 `Uint8Array`、`ArrayBuffer`、`Buffer`、base64 字符串；异步 `db.promises.postAttachment` 额外支持 `Blob`
 - 异步 `db.promises.*` 覆盖全部文档与附件 API
 - 同步 `dbStorage.setItem` / `dbStorage.getItem` / `dbStorage.removeItem`
+- 同步 `dbCryptoStorage.setItem` / `dbCryptoStorage.getItem` / `dbCryptoStorage.removeItem`：按插件与设备密钥使用 AES-256-GCM 加密落盘
 - 动态 Feature：`getFeatures(codes?)` / `setFeature(feature)` / `removeFeature(code)`，按插件隔离持久化，修改后自动参与启动器搜索；静态与动态 Feature 均按 `platform` 过滤
 - 按插件隔离：`plugin/<id>/doc`、`plugin/<id>/storage` 与 `plugin/<id>/attachment`
 - `_rev` 使用 PouchDB 风格字符串（如 `2-1a2b3c4d...`），兼容旧版数字 `_rev` 自动迁移
@@ -67,6 +68,7 @@ Mewtools 在 WebView 注入 `window.mewtools`，并同时挂载可扩展别名 `
 - `readCurrentFolderPath` 返回 Promise；`readCurrentBrowserUrl` 支持 macOS 主流浏览器与 Windows UI Automation，其余平台返回空串
 - `getPathForFile`（WebView 的 `File` 对象若带 `path` 或 `webkitRelativePath` 则返回，否则返回空字符串）
 - `getFileIcon`（同步返回 Data URL）
+- `findInPage(text, options?)` / `stopFindInPage(action?)` / `onFindInPageResult(callback)` / `offFindInPageResult(callback?)`
 - `showNotification` / `notify`
 
 ### 屏幕
@@ -83,7 +85,7 @@ Mewtools 在 WebView 注入 `window.mewtools`，并同时挂载可扩展别名 `
 - preload 运行在独立 Bun/Node Sidecar 中，按插件隔离并支持死亡重启
 - `window.<exposed>` 对象会在页面脚本执行前注入，支持同步返回值、异步 Promise 与函数返回值
 - 回调参数与进度回调通过事件通道回传；`onPluginEnter` / `onPluginOut` 会同步分发给 preload
-- 提供最小 `window.ztools` / `utools` 兼容对象，包括 `getPath`（含 `pluginData` / `module`）、同步 `dbStorage`、动态 Feature、剪贴板、对话框、屏幕捕获、显示器信息和 `onPluginEnter/Out`
+- 提供最小 `window.ztools` / `utools` 兼容对象，包括 `getPath`（含 `pluginData` / `module`）、同步 `dbStorage` / `dbCryptoStorage`、动态 Feature、页面内查找、剪贴板、对话框、屏幕捕获、显示器信息和 `onPluginEnter/Out`
 - 提供最小 `electron.clipboard` / `webUtils` / `ipcRenderer`（`on` / `once` / `off` / `sendTo` / `send`）适配；preload 自己挂到 `ztools` 上的扩展（例如 `ztools.shell.exec`）也会暴露给页面
 - `window.preload.<method>(...args)` 仍保留，转发到 preload 模块导出或同名全局方法
 - 长任务通过请求 ID 多路复用，下载等异步操作运行期间仍可并发调用 `cancel()` 等控制方法
@@ -106,7 +108,7 @@ Mewtools 在 WebView 注入 `window.mewtools`，并同时挂载可扩展别名 `
 - 子窗口支持常用 BrowserWindow 方法，但尚未覆盖完整 Electron BrowserWindow / WebContents / IPC 能力
 - preload 运行在独立 Node/Bun 进程，无法直接使用 DOM
 - preload 进程依赖本机可用的 Bun 或 Node，未安装时会退化为不可用
-- 超级面板（划词选中触发）、`zbrowser`、`runFFmpeg`、AI 模型调用、`dbCryptoStorage`、`startDrag`、`findInPage` 与桌面录屏源尚未覆盖
+- 超级面板（划词选中触发）、`zbrowser`、`runFFmpeg`、AI 模型调用、`startDrag` 与桌面录屏源尚未覆盖
 - 剪贴板上下文来自系统剪贴板轮询，尚未实现 Super Panel 的划词选中触发
 
 ## 扫描真实插件兼容率

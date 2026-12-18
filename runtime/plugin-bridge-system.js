@@ -243,6 +243,42 @@
     apis.sendToParent = (channel, ...args) => {
       post({ method: "sendToParent", args: [String(channel), args] });
     };
+    apis.dbCryptoStorage = {
+      getItem(key) {
+        const name = String(key == null ? "" : key);
+        try {
+          const result = invokeHostSync("dbCryptoGet", [name]);
+          return result === undefined ? null : clone(result);
+        } catch (_) {
+          const cache = runtime.crypto && typeof runtime.crypto === "object" ? runtime.crypto : {};
+          return Object.prototype.hasOwnProperty.call(cache, name) ? clone(cache[name]) : null;
+        }
+      },
+      setItem(key, value) {
+        const name = String(key == null ? "" : key);
+        const stored = value === undefined ? null : clone(value);
+        try {
+          invokeHostSync("dbCryptoPut", [name, stored]);
+        } catch (_) {
+          // The local cache below still serves this session.
+        }
+        if (!runtime.crypto || typeof runtime.crypto !== "object") runtime.crypto = {};
+        runtime.crypto[name] = stored;
+        void rpc("preloadHostEvent", ["cryptoUpdate", { key: name, value: stored }]).catch(() => {});
+        return true;
+      },
+      removeItem(key) {
+        const name = String(key == null ? "" : key);
+        try {
+          invokeHostSync("dbCryptoRemove", [name]);
+        } catch (_) {
+          // The local cache below still reflects the removal.
+        }
+        if (runtime.crypto && typeof runtime.crypto === "object") delete runtime.crypto[name];
+        void rpc("preloadHostEvent", ["cryptoUpdate", { key: name, removed: true }]).catch(() => {});
+        return true;
+      },
+    };
     apis.getThemeInfo = () => {
       const dark = !!getDark();
       return {
@@ -685,6 +721,123 @@
         void rpc("preloadHostEvent", ["ipcMessage", detail]).catch(() => {});
       }
     });
+
+    let findInPageCallback = null;
+    let findRequestId = 0;
+    let findState = { text: "", ranges: [], index: -1 };
+
+    function collectFindRanges(text, matchCase) {
+      const ranges = [];
+      if (!document.body || !text || typeof document.createTreeWalker !== "function") {
+        return ranges;
+      }
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+        acceptNode(node) {
+          const parent = node.parentElement;
+          if (!parent) return NodeFilter.FILTER_REJECT;
+          const tag = parent.tagName;
+          if (tag === "SCRIPT" || tag === "STYLE" || tag === "NOSCRIPT" || tag === "TEXTAREA") {
+            return NodeFilter.FILTER_REJECT;
+          }
+          return node.nodeValue && node.nodeValue.length
+            ? NodeFilter.FILTER_ACCEPT
+            : NodeFilter.FILTER_REJECT;
+        },
+      });
+      const needle = matchCase ? text : text.toLowerCase();
+      let node;
+      while ((node = walker.nextNode())) {
+        const value = matchCase ? node.nodeValue : node.nodeValue.toLowerCase();
+        let offset = 0;
+        while (offset <= value.length - needle.length) {
+          const found = value.indexOf(needle, offset);
+          if (found < 0) break;
+          const range = document.createRange();
+          range.setStart(node, found);
+          range.setEnd(node, found + text.length);
+          ranges.push(range);
+          offset = found + Math.max(1, needle.length);
+        }
+      }
+      return ranges;
+    }
+
+    function selectFindRange(range) {
+      const selection = window.getSelection ? window.getSelection() : null;
+      if (!selection) return null;
+      selection.removeAllRanges();
+      selection.addRange(range);
+      const rect = range.getBoundingClientRect ? range.getBoundingClientRect() : null;
+      if (rect && (rect.top < 0 || rect.bottom > window.innerHeight)) {
+        const parent = range.startContainer && range.startContainer.parentElement;
+        if (parent && parent.scrollIntoView) parent.scrollIntoView({ block: "center" });
+      }
+      if (!rect) return null;
+      return {
+        x: Number(rect.x ?? rect.left) || 0,
+        y: Number(rect.y ?? rect.top) || 0,
+        width: Number(rect.width) || 0,
+        height: Number(rect.height) || 0,
+      };
+    }
+
+    apis.findInPage = (text, options) => {
+      const value = String(text == null ? "" : text);
+      const opts = options && typeof options === "object" ? options : {};
+      const requestId = ++findRequestId;
+      if (!value) {
+        findState = { text: "", ranges: [], index: -1 };
+        return Promise.resolve({ success: true, requestId });
+      }
+      const ranges = collectFindRanges(value, opts.matchCase === true);
+      let index = 0;
+      let selectionArea = null;
+      if (ranges.length > 0) {
+        if (opts.findNext && findState.text === value && findState.ranges.length > 0) {
+          const step = opts.forward === false ? -1 : 1;
+          index = (findState.index + step + ranges.length) % ranges.length;
+        } else if (opts.forward === false) {
+          index = ranges.length - 1;
+        }
+        selectionArea = selectFindRange(ranges[index]);
+      }
+      findState = { text: value, ranges, index };
+      const result = {
+        requestId,
+        activeMatchOrdinal: ranges.length > 0 ? index + 1 : 0,
+        matches: ranges.length,
+        selectionArea,
+        finalUpdate: true,
+      };
+      queueMicrotask(() => {
+        if (typeof findInPageCallback === "function") {
+          try {
+            findInPageCallback(result);
+          } catch (_) {
+            // Plugin callbacks must not break page finding.
+          }
+        }
+      });
+      void rpc("preloadHostEvent", ["findInPageResult", result]).catch(() => {});
+      return Promise.resolve({ success: true, requestId });
+    };
+
+    apis.stopFindInPage = (action) => {
+      if ((action || "clearSelection") === "clearSelection") {
+        const selection = window.getSelection ? window.getSelection() : null;
+        if (selection) selection.removeAllRanges();
+      }
+      findState = { text: "", ranges: [], index: -1 };
+      return Promise.resolve({ success: true });
+    };
+
+    apis.onFindInPageResult = (callback) => {
+      if (typeof callback === "function") findInPageCallback = callback;
+    };
+
+    apis.offFindInPageResult = (callback) => {
+      if (!callback || findInPageCallback === callback) findInPageCallback = null;
+    };
 
     function currentFeatures() {
       return Array.isArray(runtime.features) ? runtime.features : [];
