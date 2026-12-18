@@ -33,7 +33,8 @@ export function resetBridgeState(): void {
 }
 
 export function postToPlugin(message: BridgeMessage): void {
-  System.postToWebview(JSON.stringify(message));
+  const pluginId = activePlugin();
+  if (pluginId) System.postToPlugin(pluginId, JSON.stringify(message));
 }
 
 function documentNamespace(pluginId: string): string {
@@ -178,6 +179,15 @@ export async function handleRpc(data: string): Promise<void> {
       case "__escape":
         handleEscape();
         return;
+      case "__sidecarHostReply": {
+        const payload = args[0] as { requestId?: string; result?: unknown; error?: string } | undefined;
+        if (!payload?.requestId) return;
+        const response = payload.error
+          ? { error: payload.error }
+          : { result: payload.result === undefined ? null : payload.result };
+        System.sidecarHostReply(pluginId, String(payload.requestId), JSON.stringify(response));
+        return;
+      }
       case "refreshRuntime":
         notifyRuntimeInfo();
         return;
@@ -424,9 +434,14 @@ export async function handleRpc(data: string): Promise<void> {
         result = url || null;
         break;
       }
+      case "__globalCall":
+      case "__globalAwait":
+      case "__invokeFunctionRef":
+        result = await invokePreload(pluginId, method, args);
+        break;
       case "preloadCall": {
-        const [preloadMethod, preloadArgs] = args as [string, unknown[]];
-        result = await invokePreload(pluginId, preloadMethod, preloadArgs || []);
+        const [preloadPath, preloadArgs] = args as [string, unknown[]];
+        result = await invokePreload(pluginId, "__globalCall", [preloadPath, preloadArgs || []]);
         break;
       }
       default:
@@ -442,6 +457,14 @@ export async function handleRpc(data: string): Promise<void> {
     return;
   }
   if (expectReply) postToPlugin({ id: message.id, result });
+}
+
+function notifyPreloadHostEvent(pluginId: string, kind: "enter" | "out", payload: unknown): void {
+  const plugin = findPlugin(pluginId);
+  if (!plugin || !pluginPreload(plugin)) return;
+  void invokePreload(pluginId, "__hostEvent", [kind, payload]).catch(() => {
+    // Preload lifecycle callbacks are optional and must not block the page.
+  });
 }
 
 export function notifyPluginEnter(payload?: unknown): void {
@@ -474,18 +497,19 @@ export function notifyPluginEnter(payload?: unknown): void {
       featureType = typedCommand.type;
     }
   }
-  postToPlugin({
-    method: "__enter",
-    payload: {
-      code: cmd ?? "",
-      type: featureType,
-      payload: payload == null ? "" : payload,
-      from: "main",
-    },
-  });
+  const enterPayload = {
+    code: cmd ?? "",
+    type: featureType,
+    payload: payload == null ? "" : payload,
+    from: "main",
+  };
+  postToPlugin({ method: "__enter", payload: enterPayload });
+  if (pluginId) notifyPreloadHostEvent(pluginId, "enter", enterPayload);
 }
 
 export function notifyPluginOut(payload?: unknown): void {
+  const pluginId = activePlugin();
+  if (pluginId) notifyPreloadHostEvent(pluginId, "out", payload);
   postToPlugin({ method: "__out", payload });
 }
 

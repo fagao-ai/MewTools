@@ -4,6 +4,8 @@
   const APP_VERSION = __MEW_VERSION__;
   const IS_DEV = __MEW_DEV__;
   const INITIAL_DATA = __PLUGIN_DATA__;
+  const PRELOAD_GLOBALS = __PRELOAD_GLOBALS__;
+  const PLUGIN_BASE = __PLUGIN_BASE__;
   window.__MEW_OS__ = "__MEW_OS_NAME__";
   let currentDark = __MEW_DARK__;
   const runtime = Object.assign({
@@ -56,6 +58,10 @@
     catch (_) {}
   });
 
+  const sidecarCallbacks = new Map();
+  let sidecarCallbackId = 0;
+  let installPreloadGlobals = () => {};
+
   function applyTheme(dark) {
     currentDark = !!dark;
     if (document.documentElement) {
@@ -99,27 +105,14 @@
       runtime.clipboardFiles = clipboardFiles;
     } else if (message.method === "__key") {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: message.key }));
+    } else if (message.method === "__sidecarEvent") {
+      handleSidecarEvent(message.payload);
+    } else if (message.method === "__sidecarHostCall") {
+      void handlePreloadHostCall(message.payload && message.payload.request);
+    } else if (message.method === "__installPreloadGlobals") {
+      installPreloadGlobals(message.payload);
     }
   };
-
-  if (location.protocol !== "mewtools-plugin:") {
-    const limited = Object.freeze({
-      getAppName: () => "Mewtools",
-      getAppVersion: () => APP_VERSION,
-      version: APP_VERSION,
-      isDev: IS_DEV,
-      isMacOs: () => window.__MEW_OS__ === "macos",
-      isMacOS: () => window.__MEW_OS__ === "macos",
-      isWindows: () => window.__MEW_OS__ === "windows",
-      isLinux: () => window.__MEW_OS__ === "linux",
-      isDarkColors: () => currentDark,
-      onThemeChange: (callback) => { themeCallback = typeof callback === "function" ? callback : null; return true; },
-    });
-    window.mewtools = limited;
-    Object.defineProperty(window, "utools", { value: limited, writable: false });
-    Object.defineProperty(window, "ztools", { value: limited, writable: false });
-    return;
-  }
 
   const localDocs = new Map(Object.entries((INITIAL_DATA && INITIAL_DATA.docs) || {}));
   const localStorageMap = new Map(Object.entries((INITIAL_DATA && INITIAL_DATA.storage) || {}));
@@ -500,6 +493,10 @@
     getAppId: () => PLUGIN_ID,
     getPath(name) {
       const key = String(name == null ? "" : name).toLowerCase();
+      if (key === "plugindata") {
+        const dataDir = runtime.paths && runtime.paths.data ? runtime.paths.data : "";
+        return dataDir ? `${dataDir}/plugin-data/${PLUGIN_ID}` : "";
+      }
       const value = runtime.paths ? runtime.paths[key] : null;
       return value == null ? "" : String(value);
     },
@@ -603,6 +600,16 @@
     showMainWindow: () => rpc("showMainWindow", []),
     setExpendHeight: (height) => rpc("setExpendHeight", [height]),
     outPlugin: (isKill) => rpc("outPlugin", [isKill === true]),
+    hidePlugin: () => rpc("outPlugin", [false]),
+    getPathForFile(file) {
+      if (!file) return "";
+      if (typeof file === "string") return file;
+      if (typeof file.path === "string" && file.path) return file.path;
+      if (typeof file.webkitRelativePath === "string" && file.webkitRelativePath) {
+        return file.webkitRelativePath;
+      }
+      return "";
+    },
     db,
     dbStorage,
     copyText(text) {
@@ -706,7 +713,235 @@
   };
   apis.version = APP_VERSION;
   apis.notify = apis.showNotification;
-  window.mewtools = Object.freeze(apis);
-  Object.defineProperty(window, "utools", { value: window.mewtools, writable: false });
-  Object.defineProperty(window, "ztools", { value: window.mewtools, writable: false });
+  const hostTargets = new Map([
+    ["ztools", apis],
+    ["utools", apis],
+    ["mewtools", apis],
+  ]);
+  const preloadGlobals = new Map();
+  window.mewtools = new Proxy(apis, {
+    get: (target, key) => Reflect.get(target, key),
+    set: (target, key, value) => Reflect.set(target, key, value),
+  });
+  Object.defineProperty(window, "utools", {
+    get: () => hostTargets.get("utools"),
+    set(value) { hostTargets.set("utools", value); },
+    configurable: true,
+  });
+  Object.defineProperty(window, "ztools", {
+    get: () => hostTargets.get("ztools"),
+    set(value) { hostTargets.set("ztools", value); },
+    configurable: true,
+  });
+  const preloadProxy = new Proxy({}, {
+    has: (_, pathname) => preloadGlobals.has(String(pathname)),
+    ownKeys: () => [...preloadGlobals.keys()],
+    getOwnPropertyDescriptor: (_, pathname) =>
+      preloadGlobals.has(String(pathname))
+        ? { configurable: true, enumerable: true, value: preloadGlobals.get(String(pathname)) }
+        : undefined,
+    get: (_, pathname) => preloadGlobals.get(String(pathname)),
+    set: (_, pathname, value) => {
+      preloadGlobals.set(String(pathname), value);
+      return true;
+    },
+  });
+  window.__installPreloadGlobals = function installPreloadGlobals(globals) {
+    const extensions = globals && globals.__ztoolsExtensions;
+    if (extensions && typeof extensions === "object") {
+      for (const [key, descriptor] of Object.entries(extensions)) {
+        const proxy = createGlobalProxy(`ztools.${key}`, descriptor);
+        for (const name of hostTargets.keys()) {
+          const target = hostTargets.get(name);
+          if (target && typeof target === "object") target[key] = proxy;
+        }
+      }
+    }
+    for (const [pathname, descriptor] of Object.entries(globals || {})) {
+      if (pathname === "__ztoolsExtensions") continue;
+      const value = createGlobalProxy(pathname, descriptor);
+      preloadGlobals.set(pathname, value);
+      if (pathname in window && !Object.getOwnPropertyDescriptor(window, pathname)?.configurable) continue;
+      try {
+        Object.defineProperty(window, pathname, {
+          get: () => preloadGlobals.get(pathname),
+          set(next) { preloadGlobals.set(pathname, next); },
+          configurable: true,
+        });
+      } catch {
+        // A browser-owned read-only global cannot be replaced by preload.
+      }
+    }
+  };
+  window.__preloadGlobals = preloadProxy;
+  function handleSidecarEvent(event) {
+    if (!event || event.pluginId !== PLUGIN_ID) return;
+    if (event.kind === "callback") {
+      const callback = sidecarCallbacks.get(event.id);
+      if (callback) callback(...(event.args || []));
+    }
+  }
+  async function handlePreloadHostCall(request) {
+    if (!request || typeof request.method !== "string") return;
+    const args = Array.isArray(request.args) ? request.args : [];
+    try {
+      const result = await dispatchHostMethod(request.method, args);
+      post({
+        method: "__sidecarHostReply",
+        args: [{ pluginId: PLUGIN_ID, requestId: request.id, result: result === undefined ? null : result }],
+      });
+    } catch (error) {
+      post({
+        method: "__sidecarHostReply",
+        args: [{
+          pluginId: PLUGIN_ID,
+          requestId: request.id,
+          error: error && error.message ? error.message : String(error),
+        }],
+      });
+    }
+  }
+  async function dispatchHostMethod(method, args) {
+    switch (method) {
+      case "dbStorageGet": return apis.dbStorage.getItem(args[0]);
+      case "dbStoragePut": return apis.dbStorage.setItem(args[0], args[1]);
+      case "dbStorageRemove": return apis.dbStorage.removeItem(args[0]);
+      case "copyText": return apis.copyText(args[0]);
+      case "copyImage": return apis.copyImage(args[0]);
+      case "copyFiles": return apis.copyFiles(args[0]);
+      case "getCopyedFiles": return apis.getCopyedFiles();
+      case "screenCapture": return apis.screenCapture();
+      default: {
+        const fn = apis[method];
+        if (typeof fn !== "function") throw new Error(`unsupported preload host method: ${method}`);
+        return fn.apply(apis, args);
+      }
+    }
+  }
+  function encodeValue(value, seen = new WeakSet()) {
+    if (typeof value === "function") {
+      const id = ++sidecarCallbackId;
+      sidecarCallbacks.set(id, value);
+      return { __callback: id };
+    }
+    if (!value || typeof value !== "object") return value;
+    if (seen.has(value)) return null;
+    seen.add(value);
+    try {
+      if (Array.isArray(value)) return value.map((item) => encodeValue(item, seen));
+      const output = {};
+      for (const [key, item] of Object.entries(value)) output[key] = encodeValue(item, seen);
+      return output;
+    } finally {
+      seen.delete(value);
+    }
+  }
+  function deserializeValue(value) {
+    if (!value || typeof value !== "object") return value;
+    if (typeof value.__mewtoolsFunctionRef === "string") {
+      const ref = value.__mewtoolsFunctionRef;
+      return (...args) => rpc("__invokeFunctionRef", [ref, args.map((arg) => encodeValue(arg))]).then(deserializeValue);
+    }
+    if (Array.isArray(value)) return value.map(deserializeValue);
+    const output = {};
+    for (const [key, item] of Object.entries(value)) output[key] = deserializeValue(item);
+    return output;
+  }
+  function base64Url(text) {
+    const bytes = new TextEncoder().encode(text);
+    let binary = "";
+    for (let index = 0; index < bytes.length; index += 0x8000) {
+      binary += String.fromCharCode.apply(null, bytes.subarray(index, index + 0x8000));
+    }
+    return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+  function nodePlatform() {
+    if (window.__MEW_OS__ === "windows") return "win32";
+    if (window.__MEW_OS__ === "macos") return "darwin";
+    return "linux";
+  }
+  function invokeGlobalSync(pathname, encodedArgs) {
+    const encoded = JSON.stringify({ path: pathname, args: encodedArgs });
+    if (encoded.length > 48000) return rpc("__globalCall", [pathname, encodedArgs]);
+    if (location.protocol !== "http:" && location.protocol !== "https:") {
+      return rpc("__globalCall", [pathname, encodedArgs]);
+    }
+    const xhr = new XMLHttpRequest();
+    try {
+      const url = `${location.origin}${PLUGIN_BASE}__mewtools__/preload-call?data=${base64Url(encoded)}`;
+      xhr.open("GET", url, false);
+      xhr.send(null);
+    } catch {
+      return rpc("__globalCall", [pathname, encodedArgs]);
+    }
+    let response;
+    try {
+      response = JSON.parse(xhr.responseText);
+    } catch {
+      return rpc("__globalCall", [pathname, encodedArgs]);
+    }
+    if (response && response.error) throw new Error(String(response.error));
+    const value = response ? response.result : null;
+    if (value && typeof value === "object" && typeof value.__mewtoolsAsyncToken === "string") {
+      return rpc("__globalAwait", [value.__mewtoolsAsyncToken]).then(deserializeValue);
+    }
+    return deserializeValue(value);
+  }
+  function invokeGlobal(pathname, args) {
+    const encodedArgs = args.map((arg) => encodeValue(arg));
+    try {
+      return invokeGlobalSync(pathname, encodedArgs);
+    } catch (error) {
+      if (error instanceof Error) return Promise.reject(error);
+      return rpc("__globalCall", [pathname, encodedArgs]);
+    }
+  }
+  function createGlobalProxy(pathname, descriptor) {
+    if (typeof descriptor === "function") return (...args) => invokeGlobal(pathname, args);
+    if (!descriptor || typeof descriptor !== "object") return descriptor;
+    if (descriptor.__mewtoolsFunction === true) return (...args) => invokeGlobal(pathname, args);
+    return new Proxy(descriptor, {
+      get: (target, key) => {
+        if (typeof key !== "string") return Reflect.get(target, key);
+        if (pathname === "nativeOcr" && key === "getPlatform") return () => nodePlatform();
+        const childPath = `${pathname}.${String(key)}`;
+        if (key in target) return createGlobalProxy(childPath, Reflect.get(target, key));
+        return Reflect.get(target, key);
+      },
+      set: (target, key, child) => {
+        Reflect.set(target, key, child);
+        preloadGlobals.set(pathname, target);
+        return true;
+      },
+    });
+  }
+  installPreloadGlobals = window.__installPreloadGlobals;
+  installPreloadGlobals(PRELOAD_GLOBALS);
+  startHostEventLoop();
+
+  function startHostEventLoop() {
+    if (location.protocol !== "http:" && location.protocol !== "https:") return;
+    let since = 0;
+    void (async () => {
+      while (true) {
+        try {
+          const response = await fetch(
+            `${location.origin}${PLUGIN_BASE}__mewtools__/events?since=${since}`,
+            { cache: "no-store" },
+          );
+          if (!response.ok) throw new Error("host event request failed");
+          const events = await response.json();
+          if (Array.isArray(events)) {
+            for (const item of events) {
+              if (!item || typeof item.data !== "string") continue;
+              if (Number(item.seq) > since) since = Number(item.seq);
+              try { deliver(JSON.parse(item.data)); } catch (_) {}
+            }
+          }
+        } catch {
+          await new Promise((resolve) => setTimeout(resolve, 200));
+        }
+      }
+    })();
+  }
 })();

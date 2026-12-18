@@ -6,9 +6,9 @@
 
 - **原生外壳**：Rust + nsh，AppKit / Win32 / GTK 4 原生渲染
 - **插件系统**：解析 `plugin.json`，List Mode + Webview Mode
-- **自定义协议**：`mewtools-plugin://<plugin-id>/` 安全加载本地资源
+- **本地回环服务**：通过随机端口与令牌加载插件页面、处理同步 preload 调用和事件长轮询
 - **兼容 API**：`window.mewtools` / `window.utools` / `window.ztools`
-- **Sidecar**：preload.js 按需拉起 Bun/Node，JSON-RPC 通信
+- **Sidecar**：preload.js 按需拉起 Bun/Node，支持同步调用、异步 Promise、回调与事件
 - **持久化**：`redb` 文档数据库，支持文档、键值存储与附件，按插件隔离
 
 ## 开发
@@ -19,7 +19,7 @@ nsh run --target windows
 nsh run --target linux
 ```
 
-插件放在 `~/.mewtools/plugins/<plugin-id>/`，首次运行后示例插件会出现在启动器里。全局快捷键默认为 `Alt+Space`。
+插件放在 `~/.mewtools/plugins/<plugin-id>/`，首次运行后示例插件会出现在启动器里。启动时会自动把 `~/.ztools/plugins/*.asar` 导入并解包到该目录，解包后的插件可直接在启动器中搜索到。全局快捷键默认为 `Alt+Space`。
 
 ## 检查与测试
 

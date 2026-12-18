@@ -67,6 +67,7 @@ pub fn scan_plugins(root: &Path) -> Vec<DiscoveredPlugin> {
             continue;
         };
         if !object.contains_key("pluginName")
+            && !object.contains_key("title")
             && !object.contains_key("name")
             && !object.contains_key("main")
             && !object.contains_key("preload")
@@ -125,11 +126,15 @@ pub fn mime_type(path: &Path) -> &'static str {
         "js" | "mjs" => "text/javascript; charset=utf-8",
         "css" => "text/css; charset=utf-8",
         "json" => "application/json",
+        "map" => "application/json",
         "png" => "image/png",
         "jpg" | "jpeg" => "image/jpeg",
         "gif" => "image/gif",
         "webp" => "image/webp",
         "svg" => "image/svg+xml",
+        "ico" => "image/x-icon",
+        "wasm" => "application/wasm",
+        "txt" => "text/plain; charset=utf-8",
         "woff" => "font/woff",
         "woff2" => "font/woff2",
         _ => "application/octet-stream",

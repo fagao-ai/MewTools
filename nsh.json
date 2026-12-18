@@ -21,7 +21,7 @@
       "max": 4
     },
     "webview": {
-      "hosts": [],
+      "hosts": ["127.0.0.1"],
       "input": true
     },
     "openUrl": true,

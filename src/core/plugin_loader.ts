@@ -21,6 +21,12 @@ export async function loadPlugins(): Promise<void> {
   System.setPluginRoot(root);
   System.installBundledPlugins(root);
   try {
+    System.importZtoolsPlugins(`${homedir()}/.ztools/plugins`, root);
+    System.importZtoolsPlugins(root, root);
+  } catch {
+    // Import failures should not block already installed plugins.
+  }
+  try {
     const list = JSON.parse(System.scanPlugins(root)) as InstalledPlugin[];
     plugins.set(list);
   } catch {
@@ -33,7 +39,12 @@ export function findPlugin(id: string): InstalledPlugin | undefined {
 }
 
 export function pluginName(plugin: InstalledPlugin): string {
-  return plugin.manifest.pluginName || plugin.manifest.name || plugin.id;
+  return (
+    plugin.manifest.pluginName ||
+    plugin.manifest.title ||
+    plugin.manifest.name ||
+    plugin.id
+  );
 }
 
 export function pluginMain(plugin: InstalledPlugin): string | undefined {
@@ -77,6 +88,7 @@ export function pluginWebviewSrc(plugin: InstalledPlugin): string | null {
     .split("/")
     .map((segment) => encodeURIComponent(segment))
     .join("/");
-  return `mewtools-plugin://${encodeURIComponent(plugin.id)}/${encodedPath}${suffix}`;
+  const url = System.pluginUrl(plugin.id, `${encodedPath}${suffix}`);
+  return url || null;
 }
 

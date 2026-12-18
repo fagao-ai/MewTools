@@ -5,20 +5,21 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
+use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex, Once};
 use std::thread;
 use std::time::{Duration, Instant};
 
 const RPC_PREFIX: &str = "__MEWTOOLS_RPC__";
+// Embedded so packaged apps always run the matching preload host.
 const PRELOAD_HOST: &str = include_str!("../../../runtime/preload-host.js");
-const IDLE_TIMEOUT: Duration = Duration::from_secs(5 * 60);
+const IDLE_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 const CALL_TIMEOUT: Duration = Duration::from_secs(20);
+const LONG_CALL_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 
 struct SidecarProcess {
     child: Child,
-    stdin: ChildStdin,
-    lines: Receiver<String>,
+    stdin: Arc<Mutex<ChildStdin>>,
     plugin_dir: String,
     preload_path: String,
     last_used: Instant,
@@ -37,15 +38,120 @@ impl SidecarProcess {
 
 type ProcessSlot = Arc<Mutex<Option<SidecarProcess>>>;
 
-struct Job {
-    started: Instant,
-    result: Option<serde_json::Value>,
+static RUNTIME_INFO: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
+static HOST_REPLIES: Mutex<Option<HashMap<String, Arc<Mutex<ChildStdin>>>>> = Mutex::new(None);
+static PENDING_RESPONSES: Mutex<Option<HashMap<String, mpsc::Sender<serde_json::Value>>>> = Mutex::new(None);
+
+fn remember_runtime_info(plugin_id: &str, runtime_info: &str) {
+    if let Ok(mut guard) = RUNTIME_INFO.lock() {
+        let map = guard.get_or_insert_with(HashMap::new);
+        map.insert(plugin_id.to_string(), runtime_info.to_string());
+    }
+}
+
+fn runtime_info_for(plugin_id: &str) -> String {
+    RUNTIME_INFO
+        .lock()
+        .ok()
+        .and_then(|guard| guard.as_ref().and_then(|map| map.get(plugin_id).cloned()))
+        .unwrap_or_else(|| "{}".to_string())
+}
+
+fn host_reply_key(plugin_id: &str, request_id: &str) -> String {
+    format!("{plugin_id}\u{1f}{request_id}")
+}
+
+fn register_host_reply(plugin_id: &str, request_id: &str, stdin: Arc<Mutex<ChildStdin>>) {
+    if let Ok(mut guard) = HOST_REPLIES.lock() {
+        let map = guard.get_or_insert_with(HashMap::new);
+        map.insert(host_reply_key(plugin_id, request_id), stdin);
+    }
+}
+
+fn clear_host_replies(plugin_id: &str) {
+    if let Ok(mut guard) = HOST_REPLIES.lock()
+        && let Some(map) = guard.as_mut()
+    {
+        let prefix = format!("{plugin_id}\u{1f}");
+        map.retain(|key, _| !key.starts_with(&prefix));
+    }
+}
+
+fn pending_response_key(plugin_id: &str, request_id: &str) -> String {
+    format!("{plugin_id}\u{1f}{request_id}")
+}
+
+fn register_pending_response(
+    plugin_id: &str,
+    request_id: &str,
+    sender: mpsc::Sender<serde_json::Value>,
+) {
+    if let Ok(mut guard) = PENDING_RESPONSES.lock() {
+        guard
+            .get_or_insert_with(HashMap::new)
+            .insert(pending_response_key(plugin_id, request_id), sender);
+    }
+}
+
+fn take_pending_response(plugin_id: &str, request_id: &str) -> Option<mpsc::Sender<serde_json::Value>> {
+    PENDING_RESPONSES.lock().ok().and_then(|mut guard| {
+        guard
+            .as_mut()
+            .and_then(|map| map.remove(&pending_response_key(plugin_id, request_id)))
+    })
+}
+
+fn clear_pending_responses(plugin_id: &str) {
+    if let Ok(mut guard) = PENDING_RESPONSES.lock()
+        && let Some(map) = guard.as_mut()
+    {
+        let prefix = format!("{plugin_id}\u{1f}");
+        map.retain(|key, _| !key.starts_with(&prefix));
+    }
+}
+
+pub fn respond_host_call(plugin_id: &str, request_id: &str, response: serde_json::Value) -> bool {
+    let stdin = HOST_REPLIES
+        .lock()
+        .ok()
+        .and_then(|mut guard| guard.as_mut().and_then(|map| map.remove(&host_reply_key(plugin_id, request_id))));
+    let Some(stdin) = stdin else {
+        return false;
+    };
+    let mut payload = serde_json::Map::new();
+    payload.insert("id".into(), serde_json::Value::String(request_id.to_string()));
+    if let Some(error) = response.get("error").and_then(serde_json::Value::as_str) {
+        payload.insert("error".into(), serde_json::Value::String(error.to_string()));
+    } else {
+        payload.insert(
+            "result".into(),
+            response.get("result").cloned().unwrap_or(serde_json::Value::Null),
+        );
+    }
+    let message = serde_json::json!({
+        "method": "__hostReply",
+        "args": [serde_json::Value::Object(payload)],
+    });
+    let Ok(line) = serde_json::to_string(&message) else {
+        return false;
+    };
+    write_payload(&stdin, &line).is_ok()
+}
+
+fn enqueue_event(plugin_id: &str, payload: serde_json::Value) {
+    crate::plugin_server::push_event(
+        plugin_id,
+        serde_json::json!({
+            "pluginId": plugin_id,
+            "method": "__sidecarEvent",
+            "payload": payload,
+        })
+        .to_string(),
+    );
 }
 
 static SIDECARS: Mutex<Option<HashMap<String, ProcessSlot>>> = Mutex::new(None);
-static JOBS: Mutex<Option<HashMap<u64, Job>>> = Mutex::new(None);
 static REQUEST_ID: AtomicU64 = AtomicU64::new(1);
-static JOB_ID: AtomicU64 = AtomicU64::new(1);
 static JANITOR: Once = Once::new();
 
 fn registry() -> &'static Mutex<Option<HashMap<String, ProcessSlot>>> {
@@ -169,7 +275,13 @@ fn runtime_candidates(names: &[&str]) -> Vec<String> {
     candidates
 }
 
-fn spawn_process(host_path: &Path, plugin_dir: &str, preload_path: &str) -> Result<SidecarProcess, String> {
+fn spawn_process(
+    host_path: &Path,
+    plugin_dir: &str,
+    plugin_id: &str,
+    preload_path: &str,
+    runtime_info: &str,
+) -> Result<SidecarProcess, String> {
     let mut errors = Vec::new();
     let mut candidates = runtime_candidates(&["bun"]);
     candidates.extend(runtime_candidates(&["node"]));
@@ -179,6 +291,7 @@ fn spawn_process(host_path: &Path, plugin_dir: &str, preload_path: &str) -> Resu
             .arg(host_path)
             .arg(plugin_dir)
             .arg(preload_path)
+            .arg(runtime_info)
             .current_dir(plugin_dir)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -207,7 +320,9 @@ fn spawn_process(host_path: &Path, plugin_dir: &str, preload_path: &str) -> Resu
             errors.push(format!("{program}: missing stdout"));
             continue;
         };
-        let (sender, receiver) = mpsc::channel();
+        let stdin = Arc::new(Mutex::new(stdin));
+        let reader_stdin = stdin.clone();
+        let plugin_id = plugin_id.to_string();
         thread::spawn(move || {
             let reader = BufReader::new(stdout);
             for line in reader.lines() {
@@ -217,15 +332,47 @@ fn spawn_process(host_path: &Path, plugin_dir: &str, preload_path: &str) -> Resu
                 let Some(payload) = line.strip_prefix(RPC_PREFIX) else {
                     continue;
                 };
-                if sender.send(payload.trim().to_string()).is_err() {
-                    break;
+                let payload = payload.trim();
+                let Ok(value) = serde_json::from_str::<serde_json::Value>(payload) else {
+                    continue;
+                };
+                if value.get("method").and_then(serde_json::Value::as_str) == Some("__hostCall") {
+                    let request = value
+                        .get("payload")
+                        .and_then(|payload| payload.get("request"))
+                        .cloned()
+                        .unwrap_or(serde_json::Value::Null);
+                    if let Some(request_id) = request.get("id").and_then(serde_json::Value::as_str) {
+                        register_host_reply(&plugin_id, request_id, reader_stdin.clone());
+                        crate::plugin_server::push_event(
+                            &plugin_id,
+                            serde_json::json!({
+                                "pluginId": plugin_id,
+                                "method": "__sidecarHostCall",
+                                "payload": { "request": request },
+                            })
+                            .to_string(),
+                        );
+                    }
+                    continue;
+                }
+                if value.get("id").is_none() {
+                    if let Some(event) = value.get("payload").cloned() {
+                        enqueue_event(&plugin_id, event);
+                    }
+                    continue;
+                }
+                if let Some(request_id) = value.get("id").and_then(serde_json::Value::as_u64)
+                    && let Some(sender) = take_pending_response(&plugin_id, &request_id.to_string())
+                {
+                    let _ = sender.send(value);
                 }
             }
+            clear_pending_responses(&plugin_id);
         });
         return Ok(SidecarProcess {
             child,
             stdin,
-            lines: receiver,
             plugin_dir: plugin_dir.to_string(),
             preload_path: preload_path.to_string(),
             last_used: Instant::now(),
@@ -239,7 +386,7 @@ fn ensure_registry() -> Result<std::sync::MutexGuard<'static, Option<HashMap<Str
 }
 
 /// Starts (or reuses) the sidecar for `plugin_id`.
-pub fn start(plugin_id: &str, plugin_dir: &str, preload: &str) -> bool {
+pub fn start(plugin_id: &str, plugin_dir: &str, preload: &str, runtime_info: &str) -> bool {
     if plugin_id.is_empty() || plugin_dir.is_empty() || preload.is_empty() {
         return false;
     }
@@ -250,6 +397,7 @@ pub fn start(plugin_id: &str, plugin_dir: &str, preload: &str) -> bool {
     let Ok(host_path) = preload_host_path() else {
         return false;
     };
+    remember_runtime_info(plugin_id, runtime_info);
     let preload_string = preload_path.to_string_lossy().to_string();
     let Ok(mut guard) = ensure_registry() else {
         return false;
@@ -269,9 +417,10 @@ pub fn start(plugin_id: &str, plugin_dir: &str, preload: &str) -> bool {
             return true;
         }
         if let Some(process) = process_guard.take() {
+            clear_pending_responses(plugin_id);
             process.shutdown();
         }
-        match spawn_process(&host_path, plugin_dir, &preload_string) {
+        match spawn_process(&host_path, plugin_dir, plugin_id, &preload_string, runtime_info) {
             Ok(process) => {
                 *process_guard = Some(process);
                 start_janitor();
@@ -283,7 +432,7 @@ pub fn start(plugin_id: &str, plugin_dir: &str, preload: &str) -> bool {
         }
     }
     let slot: ProcessSlot = Arc::new(Mutex::new(None));
-    match spawn_process(&host_path, plugin_dir, &preload_string) {
+    match spawn_process(&host_path, plugin_dir, plugin_id, &preload_string, runtime_info) {
         Ok(process) => {
             if let Ok(mut process_guard) = slot.lock() {
                 *process_guard = Some(process);
@@ -296,10 +445,11 @@ pub fn start(plugin_id: &str, plugin_dir: &str, preload: &str) -> bool {
     }
 }
 
-fn ensure_process<'a>(
-    slot: &'a ProcessSlot,
+fn ensure_stdin(
+    slot: &ProcessSlot,
     host_path: &Path,
-) -> Result<std::sync::MutexGuard<'a, Option<SidecarProcess>>, String> {
+    plugin_id: &str,
+) -> Result<Arc<Mutex<ChildStdin>>, String> {
     let mut guard = slot.lock().map_err(|error| error.to_string())?;
     let dead = match guard.as_mut() {
         Some(process) => !process.is_alive(),
@@ -315,12 +465,18 @@ fn ensure_process<'a>(
         let Some((plugin_dir, preload_path)) = config else {
             return Err("sidecar is not configured".into());
         };
-        *guard = Some(spawn_process(host_path, &plugin_dir, &preload_path)?);
+        let runtime_info = runtime_info_for(plugin_id);
+        *guard = Some(spawn_process(host_path, &plugin_dir, plugin_id, &preload_path, &runtime_info)?);
     }
-    Ok(guard)
+    let Some(process) = guard.as_mut() else {
+        return Err("sidecar is not running".into());
+    };
+    process.last_used = Instant::now();
+    Ok(process.stdin.clone())
 }
 
-fn write_request(stdin: &mut ChildStdin, payload: &str) -> Result<(), String> {
+fn write_payload(stdin: &Arc<Mutex<ChildStdin>>, payload: &str) -> Result<(), String> {
+    let mut stdin = stdin.lock().map_err(|error| error.to_string())?;
     stdin
         .write_all(payload.as_bytes())
         .and_then(|_| stdin.write_all(b"\n"))
@@ -328,40 +484,73 @@ fn write_request(stdin: &mut ChildStdin, payload: &str) -> Result<(), String> {
         .map_err(|error| error.to_string())
 }
 
-fn request_once(process: &mut SidecarProcess, method: &str, args: serde_json::Value) -> Result<serde_json::Value, String> {
+#[derive(Debug)]
+enum CallFailure {
+    Timeout,
+    Transport(String),
+}
+
+fn request_once(
+    plugin_id: &str,
+    stdin: &Arc<Mutex<ChildStdin>>,
+    method: &str,
+    args: serde_json::Value,
+    timeout: Duration,
+) -> Result<serde_json::Value, CallFailure> {
     let request_id = REQUEST_ID.fetch_add(1, Ordering::Relaxed);
     let request = serde_json::json!({
         "id": request_id,
         "method": method,
         "args": args,
     });
-    let line = serde_json::to_string(&request).map_err(|error| error.to_string())?;
-    write_request(&mut process.stdin, &line)?;
-    let deadline = Instant::now() + CALL_TIMEOUT;
-    loop {
-        let remaining = deadline.saturating_duration_since(Instant::now());
-        if remaining.is_zero() {
-            return Err("sidecar call timed out".into());
-        }
-        match process.lines.recv_timeout(remaining) {
-            Ok(line) => {
-                let Ok(response) = serde_json::from_str::<serde_json::Value>(&line) else {
-                    continue;
-                };
-                if response.get("id").and_then(|value| value.as_u64()) != Some(request_id) {
-                    continue;
-                }
-                if let Some(error) = response.get("error").and_then(|value| value.as_str()) {
-                    return Ok(serde_json::json!({ "error": error }));
-                }
-                return Ok(serde_json::json!({
-                    "result": response.get("result").cloned().unwrap_or(serde_json::Value::Null),
-                }));
-            }
-            Err(RecvTimeoutError::Timeout) => return Err("sidecar call timed out".into()),
-            Err(RecvTimeoutError::Disconnected) => return Err("sidecar process exited".into()),
-        }
+    let line = serde_json::to_string(&request).map_err(|error| CallFailure::Transport(error.to_string()))?;
+    let (sender, receiver) = mpsc::channel();
+    register_pending_response(plugin_id, &request_id.to_string(), sender);
+    if let Err(error) = write_payload(stdin, &line) {
+        take_pending_response(plugin_id, &request_id.to_string());
+        return Err(CallFailure::Transport(error));
     }
+    match receiver.recv_timeout(timeout) {
+        Ok(response) => {
+            if let Some(error) = response.get("error").and_then(|value| value.as_str()) {
+                return Ok(serde_json::json!({ "error": error }));
+            }
+            Ok(serde_json::json!({
+                "result": response.get("result").cloned().unwrap_or(serde_json::Value::Null),
+            }))
+        }
+        Err(RecvTimeoutError::Timeout) => {
+            take_pending_response(plugin_id, &request_id.to_string());
+            Err(CallFailure::Timeout)
+        }
+        Err(RecvTimeoutError::Disconnected) => Err(CallFailure::Transport("sidecar process exited".into())),
+    }
+}
+
+fn restart_process(
+    slot: &ProcessSlot,
+    host_path: &Path,
+    plugin_id: &str,
+) -> Result<Arc<Mutex<ChildStdin>>, String> {
+    let mut guard = slot.lock().map_err(|error| error.to_string())?;
+    if let Some(process) = guard.as_mut()
+        && process.is_alive()
+    {
+        process.last_used = Instant::now();
+        return Ok(process.stdin.clone());
+    }
+    let Some(process) = guard.take() else {
+        return Err("sidecar is not configured".into());
+    };
+    let config = (process.plugin_dir.clone(), process.preload_path.clone());
+    process.shutdown();
+    clear_host_replies(plugin_id);
+    clear_pending_responses(plugin_id);
+    let runtime_info = runtime_info_for(plugin_id);
+    let restarted = spawn_process(host_path, &config.0, plugin_id, &config.1, &runtime_info)?;
+    let stdin = restarted.stdin.clone();
+    *guard = Some(restarted);
+    Ok(stdin)
 }
 
 /// Calls one preload method on the plugin's sidecar, restarting it when dead.
@@ -378,83 +567,42 @@ pub fn call(plugin_id: &str, method: &str, args: serde_json::Value) -> serde_jso
     let Ok(host_path) = preload_host_path() else {
         return serde_json::json!({ "error": "cannot prepare preload host" });
     };
-    let mut guard = match ensure_process(&slot, &host_path) {
-        Ok(guard) => guard,
+    let stdin = match ensure_stdin(&slot, &host_path, plugin_id) {
+        Ok(stdin) => stdin,
         Err(error) => return serde_json::json!({ "error": error }),
     };
-    let Some(process) = guard.as_mut() else {
-        return serde_json::json!({ "error": "sidecar is not running" });
-    };
-    process.last_used = Instant::now();
-    match request_once(process, method, args.clone()) {
-        Ok(response) => response,
-        Err(error) => {
-            // A broken pipe or a crashed child gets one fresh attempt.
-            let config = (process.plugin_dir.clone(), process.preload_path.clone());
-            if let Some(old) = guard.take() {
-                old.shutdown();
-            }
-            match spawn_process(&host_path, &config.0, &config.1) {
-                Ok(mut restarted) => {
-                    let result = request_once(&mut restarted, method, args);
-                    *guard = Some(restarted);
-                    match result {
-                        Ok(response) => response,
-                        Err(retry_error) => serde_json::json!({ "error": retry_error }),
-                    }
-                }
-                Err(spawn_error) => serde_json::json!({
-                    "error": format!("{error}; restart failed: {spawn_error}"),
-                }),
-            }
-        }
-    }
-}
-
-/// Starts one asynchronous call and returns the job id to poll.
-pub fn request(plugin_id: &str, method: &str, args: serde_json::Value) -> u64 {
-    let id = JOB_ID.fetch_add(1, Ordering::Relaxed);
-    if let Ok(mut guard) = JOBS.lock() {
-        let jobs = guard.get_or_insert_with(HashMap::new);
-        jobs.retain(|_, job| job.result.is_none() || job.started.elapsed() < Duration::from_secs(60));
-        jobs.insert(
-            id,
-            Job {
-                started: Instant::now(),
-                result: None,
-            },
-        );
-    }
-    let plugin_id = plugin_id.to_string();
-    let method = method.to_string();
-    thread::spawn(move || {
-        let response = call(&plugin_id, &method, args);
-        if let Ok(mut guard) = JOBS.lock()
-            && let Some(jobs) = guard.as_mut()
-            && let Some(job) = jobs.get_mut(&id)
-        {
-            job.result = Some(response);
-        }
-    });
-    id
-}
-
-/// Returns the JSON response once a job finished, or `None` while pending.
-pub fn poll(id: u64) -> Option<serde_json::Value> {
-    let mut guard = JOBS.lock().ok()?;
-    let jobs = guard.as_mut()?;
-    let finished = jobs.get(&id).is_some_and(|job| job.result.is_some());
-    if finished {
-        jobs.remove(&id).and_then(|job| job.result)
-    } else if jobs.contains_key(&id) {
-        None
+    let timeout = if matches!(method, "__globalCall" | "__globalAwait") {
+        LONG_CALL_TIMEOUT
     } else {
-        Some(serde_json::json!({ "error": "unknown sidecar job" }))
+        CALL_TIMEOUT
+    };
+    match request_once(plugin_id, &stdin, method, args.clone(), timeout) {
+        Ok(response) => response,
+        Err(CallFailure::Timeout) => serde_json::json!({ "error": "sidecar call timed out" }),
+        Err(CallFailure::Transport(error)) => {
+            let restarted = match restart_process(&slot, &host_path, plugin_id) {
+                Ok(stdin) => stdin,
+                Err(spawn_error) => {
+                    return serde_json::json!({
+                        "error": format!("{error}; restart failed: {spawn_error}"),
+                    });
+                }
+            };
+            match request_once(plugin_id, &restarted, method, args, timeout) {
+                Ok(response) => response,
+                Err(CallFailure::Timeout) => serde_json::json!({ "error": "sidecar call timed out" }),
+                Err(CallFailure::Transport(retry_error)) => {
+                    serde_json::json!({ "error": retry_error })
+                }
+            }
+        }
     }
 }
 
 /// Stops one plugin's sidecar, or every sidecar when `plugin_id` is empty.
 pub fn stop(plugin_id: &str) {
+    clear_host_replies(plugin_id);
+    clear_pending_responses(plugin_id);
     let Ok(mut guard) = registry().lock() else {
         return;
     };

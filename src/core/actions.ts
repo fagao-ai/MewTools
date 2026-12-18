@@ -65,6 +65,7 @@ export function openPlugin(
     return;
   }
   statusMessage.set("");
+  NativeSystem.resetPluginEvents(pluginId);
   activePlugin.set(pluginId);
   activePluginDir.set(plugin.dir);
   activeCmd.set(cmd ?? null);

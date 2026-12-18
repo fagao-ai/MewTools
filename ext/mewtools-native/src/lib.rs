@@ -1,20 +1,20 @@
 //! Mewtools native layer: plugin WebViews, persistence and OS capabilities.
 
 mod app_discovery;
+mod asar;
 mod dialogs;
 mod document_store;
+mod plugin_server;
 mod plugins;
 mod sidecar;
 mod system_bridge;
 
 use nsh_core::element::web_view;
 use nsh_core::prelude::*;
-use nsh_core::web_resource::{WebResource, WebResourceRequest};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 static PLUGIN_ROOT: Mutex<Option<PathBuf>> = Mutex::new(None);
-static PLUGIN_WEBVIEW_REF: Mutex<Option<ElementRef>> = Mutex::new(None);
 
 /// System and application services exposed to TSX.
 #[module]
@@ -40,6 +40,12 @@ impl System {
         plugins::install_bundled_plugins(Path::new(&root))
     }
 
+    /// Imports `.asar` plugin packages from one directory into the plugin root.
+    pub fn import_ztools_plugins(source_dir: String, target_root: String) -> String {
+        let imported = asar::import_plugins(Path::new(&source_dir), Path::new(&target_root));
+        serde_json::to_string(&imported).unwrap_or_else(|_| "[]".into())
+    }
+
     /// Returns launchable applications found on the current OS.
     pub fn scan_apps() -> String {
         serde_json::to_string(&app_discovery::scan_apps()).unwrap_or_else(|_| "[]".into())
@@ -60,6 +66,13 @@ impl System {
     /// Returns the directory containing the running executable.
     pub fn app_path() -> String {
         system_bridge::app_path()
+    }
+
+    /// Returns a loopback URL for one file inside a plugin directory.
+    pub fn plugin_url(plugin_id: String, path: String) -> String {
+        let root = PLUGIN_ROOT.lock().ok().and_then(|value| value.clone());
+        root.and_then(|root| plugin_server::url_for(&root, &plugin_id, &path))
+            .unwrap_or_default()
     }
 
     /// Returns OS, user and app information as JSON.
@@ -273,46 +286,46 @@ impl System {
         }
     }
 
-    /// Posts a JSON string to the active plugin WebView.
-    pub fn post_to_webview(data: String) {
-        let reference = PLUGIN_WEBVIEW_REF.lock().ok().and_then(|value| *value);
-        if let Some(reference) = reference {
-            reference.post_message(data);
-        }
+    /// Queues a JSON message for a plugin page's event loop.
+    pub fn post_to_plugin(plugin_id: String, data: String) {
+        plugin_server::push_event(&plugin_id, data);
+    }
+
+    /// Clears stale event-loop messages before a plugin page starts.
+    pub fn reset_plugin_events(plugin_id: String) {
+        plugin_server::clear_events(&plugin_id);
     }
 
     /// Starts the Bun/Node sidecar for one plugin's preload script.
-    pub fn sidecar_start(plugin_id: String, plugin_dir: String, preload: String) -> bool {
-        sidecar::start(&plugin_id, &plugin_dir, &preload)
+    pub fn sidecar_start(plugin_id: String, plugin_dir: String, preload: String, runtime_info: String) -> bool {
+        sidecar::start(&plugin_id, &plugin_dir, &preload, &runtime_info)
     }
 
-    /// Sends one synchronous sidecar call for `plugin_id` and returns JSON.
-    pub fn sidecar_call(plugin_id: String, method: String, args: String) -> String {
+    /// Sends one sidecar call for `plugin_id` and returns JSON.
+    pub async fn sidecar_call(plugin_id: String, method: String, args: String) -> String {
         let parsed: serde_json::Value =
             serde_json::from_str(&args).unwrap_or(serde_json::Value::Null);
-        sidecar::call(&plugin_id, &method, parsed).to_string()
-    }
-
-    /// Starts a non-blocking sidecar call and returns its job id.
-    pub fn sidecar_request(plugin_id: String, method: String, args: String) -> String {
-        let parsed: serde_json::Value =
-            serde_json::from_str(&args).unwrap_or(serde_json::Value::Null);
-        sidecar::request(&plugin_id, &method, parsed).to_string()
-    }
-
-    /// Polls a sidecar job: empty while pending, else the JSON response.
-    pub fn sidecar_poll(job_id: String) -> String {
-        let Ok(id) = job_id.parse::<u64>() else {
-            return serde_json::json!({ "error": "invalid sidecar job id" }).to_string();
-        };
-        sidecar::poll(id)
-            .map(|value| value.to_string())
-            .unwrap_or_default()
+        match nsh_core::element::blocking(move || {
+            sidecar::call(&plugin_id, &method, parsed).to_string()
+        })
+        .await
+        {
+            Ok(value) => value,
+            Err(error) => serde_json::json!({ "error": format!("sidecar call failed: {error}") })
+                .to_string(),
+        }
     }
 
     /// Stops one plugin's sidecar, or every sidecar when `plugin_id` is empty.
     pub fn sidecar_stop(plugin_id: String) {
         sidecar::stop(&plugin_id);
+    }
+
+    /// Resolves a host API call requested by a plugin preload script.
+    pub fn sidecar_host_reply(plugin_id: String, request_id: String, response: String) -> bool {
+        let parsed: serde_json::Value =
+            serde_json::from_str(&response).unwrap_or(serde_json::Value::Null);
+        sidecar::respond_host_call(&plugin_id, &request_id, parsed)
     }
 
     /// Sends a key sequence to the focused application.
@@ -428,7 +441,7 @@ impl DocumentStore {
 pub struct PluginWebViewProps {
     /// The plugin id used as the URL host.
     pub plugin_id: Prop<SharedString>,
-    /// The initial URL, normally `mewtools-plugin://<plugin-id>/index.html`.
+    /// The initial loopback URL of the plugin's entry page.
     pub src: Prop<SharedString>,
     /// Whether the page starts in the dark appearance.
     pub dark: Prop<bool>,
@@ -443,24 +456,15 @@ pub enum PluginWebViewEvent {
     Message { data: String },
 }
 
-/// A plugin WebView with a safe `mewtools-plugin://` resource scheme.
+/// A plugin WebView loaded from the loopback plugin server.
 #[component]
 pub fn PluginWebView(props: PluginWebViewProps, cx: Scope<PluginWebViewEvent>) -> impl IntoElement {
     let plugin_id = props.plugin_id.get().to_string();
-    let scheme_plugin_id = plugin_id.clone();
-    let web_view_ref = element_ref();
-    if let Ok(mut slot) = PLUGIN_WEBVIEW_REF.lock() {
-        *slot = Some(web_view_ref);
-    }
 
     let src_props = props.clone();
     let bridge_props = props;
 
     web_view(move || src_props.src.get().to_string())
-        .url_scheme("mewtools-plugin", move |request: WebResourceRequest| {
-            serve_plugin_resource(&scheme_plugin_id, request)
-        })
-        .element_ref(&web_view_ref)
         .injected_java_script_before_content(move || {
             bridge_script(
                 &bridge_props.plugin_id.get(),
@@ -505,6 +509,18 @@ fn bridge_script(plugin_id: &str, dark: bool) -> String {
             paths.insert(name.to_string(), serde_json::Value::String(value));
         }
     }
+    if let Some(data_dir) = document_store::data_dir() {
+        paths.insert(
+            "pluginData".into(),
+            serde_json::Value::String(
+                data_dir
+                    .join("plugin-data")
+                    .join(plugin_id)
+                    .to_string_lossy()
+                    .to_string(),
+            ),
+        );
+    }
     let (cursor_x, cursor_y) = system_bridge::cursor_position();
     let runtime = serde_json::json!({
         "paths": paths,
@@ -515,12 +531,33 @@ fn bridge_script(plugin_id: &str, dark: bool) -> String {
         "currentFolder": "",
         "displays": [],
     });
+    let preload_runtime = serde_json::json!({
+        "pluginId": plugin_id,
+        "version": app_version,
+        "os": os_name(),
+        "isDev": is_dev,
+        "dark": dark,
+        "paths": paths,
+        "appPath": system_bridge::app_path(),
+        "systemInfo": system_bridge::system_info(&app_version, is_dev),
+        "clipboardFiles": system_bridge::clipboard_files(),
+        "clipboardText": system_bridge::clipboard_text(),
+        "storage": snapshot.get("storage").cloned().unwrap_or_else(|| serde_json::json!({})),
+    });
+    let preload_globals = preload_globals_for(plugin_id, &preload_runtime);
     if let Some(object) = snapshot.as_object_mut() {
         object.insert("runtime".into(), runtime);
     }
     let snapshot_json = serde_json::to_string(&snapshot)
         .unwrap_or_else(|_| "{}".into())
         .replace('<', "\\u003c");
+    let preload_json = serde_json::to_string(&preload_globals)
+        .unwrap_or_else(|_| "{}".into())
+        .replace('<', "\\u003c");
+    let plugin_base_json = serde_json::to_string(
+        &plugin_server::base_path(plugin_id).unwrap_or_default(),
+    )
+    .unwrap_or_else(|_| "\"\"".into());
     let plugin_id_json = serde_json::to_string(plugin_id).unwrap_or_else(|_| "\"\"".into());
     let version_json =
         serde_json::to_string(&app_version).unwrap_or_else(|_| "\"0.1.0\"".into());
@@ -531,79 +568,42 @@ fn bridge_script(plugin_id: &str, dark: bool) -> String {
         .replace("__MEW_DARK__", if dark { "true" } else { "false" })
         .replace("__PLUGIN_ID__", &plugin_id_json)
         .replace("__PLUGIN_DATA__", &snapshot_json)
+        .replace("__PRELOAD_GLOBALS__", &preload_json)
+        .replace("__PLUGIN_BASE__", &plugin_base_json)
 }
 
-fn serve_plugin_resource(plugin_id: &str, request: WebResourceRequest) {
-    let root = PLUGIN_ROOT.lock().ok().and_then(|value| value.clone());
-    let Some(root) = root else {
-        request.fail();
-        return;
+fn preload_globals_for(plugin_id: &str, runtime: &serde_json::Value) -> serde_json::Value {
+    let Some(root) = PLUGIN_ROOT.lock().ok().and_then(|value| value.clone()) else {
+        return serde_json::json!({});
     };
-
-    let url = request.url();
-    let Some((scheme, rest)) = url.split_once("://") else {
-        request.fail();
-        return;
+    let dir = root.join(plugin_id);
+    let Ok(manifest_text) = std::fs::read_to_string(dir.join("plugin.json")) else {
+        return serde_json::json!({});
     };
-    if !scheme.eq_ignore_ascii_case("mewtools-plugin") {
-        request.fail();
-        return;
-    }
-    let without_query = rest.split(['?', '#']).next().unwrap_or(rest);
-    let (raw_host, raw_path) = without_query.split_once('/').unwrap_or((without_query, ""));
-    let host = decode_percent(raw_host);
-    if host != plugin_id && !host.eq_ignore_ascii_case(plugin_id) {
-        request.fail();
-        return;
-    }
-    let decoded_path = decode_percent(raw_path);
-    let trimmed = decoded_path.trim_start_matches('/');
-    let mut requested = if trimmed.is_empty() {
-        "index.html".to_string()
-    } else {
-        trimmed.to_string()
+    let Ok(manifest) = serde_json::from_str::<serde_json::Value>(&manifest_text) else {
+        return serde_json::json!({});
     };
-    if requested.ends_with('/') {
-        requested.push_str("index.html");
-    }
-
-    let Some(mut file) = plugins::safe_plugin_file(&root, plugin_id, &requested) else {
-        request.fail();
-        return;
+    let Some(preload) = manifest
+        .get("preload")
+        .and_then(serde_json::Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    else {
+        return serde_json::json!({});
     };
-    if file.is_dir() {
-        let index_request = format!("{}/index.html", requested.trim_end_matches('/'));
-        let Some(index) = plugins::safe_plugin_file(&root, plugin_id, &index_request) else {
-            request.fail();
-            return;
-        };
-        file = index;
+    let runtime_text = runtime.to_string();
+    if !sidecar::start(plugin_id, &dir.to_string_lossy(), preload, &runtime_text) {
+        return serde_json::json!({});
     }
-
-    match plugins::read_file(&file) {
-        Some(bytes) => request.respond(WebResource::new(plugins::mime_type(&file), bytes)),
-        None => request.fail(),
-    }
-}
-
-fn decode_percent(input: &str) -> String {
-    let bytes = input.as_bytes();
-    let mut output = Vec::with_capacity(bytes.len());
-    let mut index = 0;
-    while index < bytes.len() {
-        if bytes[index] == b'%' && index + 2 < bytes.len() {
-            let high = (bytes[index + 1] as char).to_digit(16);
-            let low = (bytes[index + 2] as char).to_digit(16);
-            if let (Some(high), Some(low)) = (high, low) {
-                output.push((high * 16 + low) as u8);
-                index += 3;
-                continue;
-            }
-        }
-        output.push(bytes[index]);
-        index += 1;
-    }
-    String::from_utf8_lossy(&output).to_string()
+    let response = sidecar::call(
+        plugin_id,
+        "__installPreloadGlobals",
+        serde_json::json!([runtime]),
+    );
+    response
+        .get("result")
+        .cloned()
+        .unwrap_or_else(|| serde_json::json!({}))
 }
 
 const fn os_name() -> &'static str {
@@ -618,6 +618,7 @@ const fn os_name() -> &'static str {
     }
 }
 
+// Kept next to the preload host so packaged apps use the matching bridge.
 const BRIDGE_JS: &str = include_str!("../../../runtime/plugin-bridge.js");
 
 #[native_module("mewtools-native")]

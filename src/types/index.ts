@@ -18,7 +18,9 @@ export interface SearchItem {
 
 export interface PluginManifest {
   pluginName?: string;
+  title?: string;
   name?: string;
+  version?: string;
   description?: string;
   main?: string;
   preload?: string;

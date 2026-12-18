@@ -1,6 +1,14 @@
 # ZTools / uTools 插件兼容说明
 
-Mewtools 在 WebView 注入 `window.mewtools`，并同时挂载只读别名 `window.utools` 与 `window.ztools`。
+Mewtools 在 WebView 注入 `window.mewtools`，并同时挂载可扩展别名 `window.utools` 与 `window.ztools`。插件页面由本机回环服务加载，随机端口与路径令牌避免被其他本地页面直接访问。
+
+## ZTools 插件导入
+
+- 启动时自动扫描 `~/.ztools/plugins/*.asar`，解析 ASAR 头并把打包/未打包文件解包到 `~/.mewtools/plugins/<name>/`
+- 用 `.mewtools-asar.json` 记录来源文件、大小与修改时间，源包未变化时跳过重复解包
+- 支持 `<archive>.asar.unpacked` 侧载文件；已存在且不是导入生成的插件目录不会被覆盖
+- 优先使用 `plugin.json` 的 `title` 作为展示名，`name` 作为插件 ID
+- 也可直接把 `.asar` 放进 `~/.mewtools/plugins/`，下次启动自动解包
 
 ## 已实现 API
 
@@ -14,7 +22,7 @@ Mewtools 在 WebView 注入 `window.mewtools`，并同时挂载只读别名 `win
 ### 窗口
 
 - `hideMainWindow` / `showMainWindow`
-- `setExpendHeight` / `outPlugin`
+- `setExpendHeight` / `outPlugin` / `hidePlugin`
 
 ### 数据
 
@@ -46,6 +54,7 @@ Mewtools 在 WebView 注入 `window.mewtools`，并同时挂载只读别名 `win
 - `getAppName` / `getAppVersion` / `getAppId` / `getAppPath` / `getPath`
 - `isDev` / `isMacOS` / `isWindows` / `isLinux`
 - `getSystemInfo` / `getCurrentFolderPath` / `readCurrentFolderPath`
+- `getPathForFile`（WebView 的 `File` 对象若带 `path` 或 `webkitRelativePath` 则返回，否则返回空字符串）
 - `getFileIcon`
 - `showNotification` / `notify`
 
@@ -58,8 +67,13 @@ Mewtools 在 WebView 注入 `window.mewtools`，并同时挂载只读别名 `win
 
 ### Preload Sidecar
 
-- `window.preload.<method>(...args)` 通过 JSON-RPC 转发到 Bun/Node Sidecar
-- 按插件隔离进程，支持死亡重启、超时与非阻塞轮询
+- preload 运行在独立 Bun/Node Sidecar 中，按插件隔离并支持死亡重启
+- `window.<exposed>` 对象会在页面脚本执行前注入，支持同步返回值、异步 Promise 与函数返回值
+- 回调参数与进度回调通过事件通道回传；`onPluginEnter` / `onPluginOut` 会同步分发给 preload
+- 提供最小 `window.ztools` / `utools` 兼容对象，包括 `getPath`（含 `pluginData`）、同步 `dbStorage`、剪贴板、对话框、屏幕捕获和 `onPluginEnter/Out`
+- 提供最小 `electron.clipboard` / `webUtils` 适配；preload 自己挂到 `ztools` 上的扩展（例如 `ztools.shell.exec`）也会暴露给页面
+- `window.preload.<method>(...args)` 仍保留，转发到 preload 模块导出或同名全局方法
+- 长任务通过请求 ID 多路复用，下载等异步操作运行期间仍可并发调用 `cancel()` 等控制方法
 
 ### 特性与匹配指令
 
@@ -73,7 +87,8 @@ Mewtools 在 WebView 注入 `window.mewtools`，并同时挂载只读别名 `win
 ## 已知缺口
 
 - `db` 尚未实现云端复制同步与完整 PouchDB 冲突处理
-- preload 运行在独立 Node/Bun 进程，无法直接使用 Electron 模块或 DOM
+- preload 运行在独立 Node/Bun 进程，无法直接使用 DOM；Electron 模块只提供常用最小适配，不包含完整 BrowserWindow / IPC 能力
+- preload 进程依赖本机可用的 Bun 或 Node，未安装时会退化为不可用
 - `window` 类型指令（当前活动窗口匹配）与超级面板尚未覆盖
 - 剪贴板上下文来自系统剪贴板轮询，尚未实现 Super Panel 的划词选中触发
 
@@ -83,4 +98,4 @@ Mewtools 在 WebView 注入 `window.mewtools`，并同时挂载只读别名 `win
 node scripts/scan-ztools-compat.mjs /path/to/ztools/plugins
 ```
 
-脚本会静态扫描 `utools.*` / `ztools.*` / `window.preload.*` 调用，输出每个插件的 API 覆盖率和缺失 API 列表。支持 `--json` 输出。
+脚本会静态扫描 `utools.*` / `ztools.*` / `window.preload.*` 调用，支持解包目录和 `.asar` 插件包，并自动忽略 preload 自己挂到 `ztools` 上的方法。输出每个插件的 API 覆盖率和缺失 API 列表，支持 `--json` 输出。

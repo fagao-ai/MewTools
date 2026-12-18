@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Scans ZTools/uTools plugins for bridge API usage and reports compatibility.
-// Usage: node scripts/scan-ztools-compat.mjs <plugins-dir> [--json]
+// Usage: node scripts/scan-ztools-compat.mjs <plugins-dir-or-asar> [--json]
 
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { closeSync, openSync, readdirSync, readFileSync, readSync, statSync } from "node:fs";
 import { basename, join, relative } from "node:path";
 
 const SUPPORTED = new Set([
@@ -40,6 +40,8 @@ const SUPPORTED = new Set([
   "showMainWindow",
   "setExpendHeight",
   "outPlugin",
+  "hidePlugin",
+  "getPathForFile",
   "db.put",
   "db.get",
   "db.remove",
@@ -67,6 +69,7 @@ const SUPPORTED = new Set([
   "dbStorage.setItem",
   "dbStorage.getItem",
   "dbStorage.removeItem",
+  "dbStorage",
   "copyText",
   "copyImage",
   "copyFile",
@@ -102,6 +105,7 @@ const SUPPORTED = new Set([
 ]);
 
 const API_CALL = /\b(?:utools|ztools|mewtools)\s*(?:\?\.)?\.\s*([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*){0,2})/g;
+const API_DEFINE = /\b(?:utools|ztools|mewtools)\s*(?:\?\.)?\.\s*([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*){0,2})\s*=(?!=)/g;
 const PRELOAD_CALL = /\bpreload\s*(?:\?\.)?\.\s*([A-Za-z_$][\w$]*)/g;
 const SOURCE_EXTENSIONS = /\.(?:[cm]?js|jsx|ts|tsx|vue|svelte|html?)$/i;
 
@@ -121,9 +125,88 @@ function walk(dir, files = []) {
   return files;
 }
 
-function findPluginDirs(root) {
+function readAsarHeader(path) {
+  const fd = openSync(path, "r");
+  try {
+    const prefix = Buffer.alloc(16);
+    readSync(fd, prefix, 0, 16, 0);
+    const headerSize = prefix.readUInt32LE(4);
+    const jsonLength = prefix.readUInt32LE(12);
+    if (
+      headerSize < 8 ||
+      headerSize > 64 * 1024 * 1024 ||
+      jsonLength > headerSize - 8
+    ) {
+      throw new Error("invalid ASAR header");
+    }
+    const jsonBuffer = Buffer.alloc(jsonLength);
+    readSync(fd, jsonBuffer, 0, jsonLength, 16);
+    return {
+      header: JSON.parse(jsonBuffer.toString("utf8")),
+      dataOffset: 8 + headerSize,
+    };
+  } finally {
+    closeSync(fd);
+  }
+}
+
+function readAsarEntry(archive, entry) {
+  const fd = openSync(archive.path, "r");
+  try {
+    const buffer = Buffer.alloc(entry.size);
+    readSync(fd, buffer, 0, entry.size, archive.dataOffset + Number(entry.offset));
+    return buffer;
+  } finally {
+    closeSync(fd);
+  }
+}
+
+function walkAsar(node, prefix, files) {
+  for (const [name, entry] of Object.entries(node.files || {})) {
+    if (name === "node_modules" || name === ".git") continue;
+    const rel = prefix ? `${prefix}/${name}` : name;
+    if (entry.files) walkAsar(entry, rel, files);
+    else if (SOURCE_EXTENSIONS.test(name) && !entry.unpacked) files.push({ rel, entry });
+  }
+}
+
+function asarPluginId(path, manifest) {
+  if (manifest && typeof manifest.name === "string" && manifest.name.trim()) {
+    return manifest.name.trim();
+  }
+  return basename(path)
+    .replace(/\.asar$/i, "")
+    .replace(/-[0-9a-f]{8}$/i, "")
+    .replace(/-\d+\.\d+(?:\.\d+)*$/, "");
+}
+
+function asarPlugin(path) {
+  const archive = { path, ...readAsarHeader(path) };
+  const manifestEntry = archive.header.files?.["plugin.json"];
+  let manifest = null;
+  if (manifestEntry && manifestEntry.size != null) {
+    try {
+      manifest = JSON.parse(readAsarEntry(archive, manifestEntry).toString("utf8"));
+    } catch {
+      manifest = null;
+    }
+  }
+  return { id: asarPluginId(path, manifest), kind: "asar", path, manifest };
+}
+
+function directoryPlugin(dir) {
+  let manifest = null;
+  try {
+    manifest = JSON.parse(readFileSync(join(dir, "plugin.json"), "utf8"));
+  } catch {
+    manifest = null;
+  }
+  return { id: basename(dir), kind: "dir", path: dir, manifest };
+}
+
+function findPlugins(root) {
   if (statSync(root).isFile()) {
-    return [{ id: basename(root), dir: root, manifest: null }];
+    return [/\.asar$/i.test(root) ? asarPlugin(root) : directoryPlugin(root)];
   }
   let hasManifest = false;
   try {
@@ -132,52 +215,91 @@ function findPluginDirs(root) {
     // Not a plugin root itself.
   }
   if (hasManifest) {
-    return [{ id: basename(root), dir: root, manifest: join(root, "plugin.json") }];
+    return [directoryPlugin(root)];
   }
   const plugins = [];
   for (const entry of readdirSync(root, { withFileTypes: true })) {
-    if (!entry.isDirectory()) continue;
-    const dir = join(root, entry.name);
-    try {
-      if (statSync(join(dir, "plugin.json")).isFile()) {
-        plugins.push({ id: entry.name, dir, manifest: join(dir, "plugin.json") });
+    if (entry.isFile() && /\.asar$/i.test(entry.name)) {
+      try {
+        plugins.push(asarPlugin(join(root, entry.name)));
+      } catch {
+        // Skip invalid ASAR archives.
       }
-    } catch {
-      // Skip non-plugin folders.
+      continue;
+    }
+    if (entry.isDirectory()) {
+      const dir = join(root, entry.name);
+      try {
+        if (statSync(join(dir, "plugin.json")).isFile()) {
+          plugins.push(directoryPlugin(dir));
+        }
+      } catch {
+        // Skip non-plugin folders.
+      }
     }
   }
   return plugins;
 }
 
+function isDefinedByPlugin(api, defined) {
+  if (defined.has(api)) return true;
+  for (const candidate of defined) {
+    if (candidate.startsWith(`${api}.`)) return true;
+  }
+  return false;
+}
+
 function scanPlugin(plugin) {
   const used = new Set();
+  const defined = new Set();
   const preloadMethods = new Set();
   const unsupported = new Set();
-  const files = walk(plugin.dir);
-  for (const file of files) {
-    let source = "";
-    try {
-      source = readFileSync(file, "utf8");
-    } catch {
-      continue;
+  const sources = [];
+  if (plugin.kind === "asar") {
+    const archive = { path: plugin.path, ...readAsarHeader(plugin.path) };
+    const entries = [];
+    walkAsar(archive.header, "", entries);
+    for (const { entry } of entries) {
+      try {
+        sources.push(readAsarEntry(archive, entry).toString("utf8"));
+      } catch {
+        // Skip unreadable entries.
+      }
     }
-    for (const match of source.matchAll(API_CALL)) {
-      const api = match[1];
-      used.add(api);
-      if (!SUPPORTED.has(api)) unsupported.add(api);
+  } else {
+    for (const file of walk(plugin.path)) {
+      try {
+        sources.push(readFileSync(file, "utf8"));
+      } catch {
+        // Skip unreadable files.
+      }
+    }
+  }
+  for (const source of sources) {
+    for (const match of source.matchAll(API_DEFINE)) {
+      defined.add(match[1]);
     }
     for (const match of source.matchAll(PRELOAD_CALL)) {
       preloadMethods.add(match[1]);
     }
   }
+  for (const source of sources) {
+    for (const match of source.matchAll(API_CALL)) {
+      const api = match[1];
+      if (isDefinedByPlugin(api, defined)) continue;
+      used.add(api);
+      if (!SUPPORTED.has(api)) unsupported.add(api);
+    }
+  }
   const supportedCount = used.size - unsupported.size;
   return {
     id: plugin.id,
-    files: files.length,
+    format: plugin.kind,
+    files: sources.length,
     usedApis: [...used].sort(),
     unsupportedApis: [...unsupported].sort(),
     preloadMethods: [...preloadMethods].sort(),
-    supportsPreload: preloadMethods.size > 0,
+    supportsPreload: Boolean(plugin.manifest?.preload) || preloadMethods.size > 0,
     coverage: used.size === 0 ? 100 : Math.round((supportedCount / used.size) * 100),
   };
 }
@@ -186,13 +308,13 @@ const args = process.argv.slice(2);
 const json = args.includes("--json");
 const root = args.find((arg) => !arg.startsWith("--"));
 if (!root) {
-  console.error("Usage: node scripts/scan-ztools-compat.mjs <plugins-dir> [--json]");
+  console.error("Usage: node scripts/scan-ztools-compat.mjs <plugins-dir-or-asar> [--json]");
   process.exit(2);
 }
 
 let plugins;
 try {
-  plugins = findPluginDirs(root);
+  plugins = findPlugins(root);
 } catch (error) {
   console.error(`Cannot read ${root}: ${error.message}`);
   process.exit(2);
