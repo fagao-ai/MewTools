@@ -9,6 +9,8 @@ import type {
 } from "../types";
 import type { WindowRef } from "nsh/desktop";
 
+export const LAUNCHER_CARD_COLUMNS = 9;
+
 export const query = signal("");
 export const items = signal<SearchItem[]>([]);
 export const selectedIndex = signal(0);

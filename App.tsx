@@ -10,7 +10,9 @@ import { notifyThemeChange } from "./src/core/bridge";
 import { requestSearchFocus } from "./src/core/input";
 import {
   items,
+  LAUNCHER_CARD_COLUMNS,
   launcherMode,
+  listItems,
   mainWindow,
   pluginHeight,
   query,
@@ -21,6 +23,13 @@ import { SearchBar } from "./src/ui/SearchBar";
 import { ResultList } from "./src/ui/ResultList";
 import { PluginPanel } from "./src/ui/PluginPanel";
 import { ListMode } from "./src/ui/ListMode";
+
+const SEARCH_BAR_HEIGHT = 60;
+const FOOTER_HEIGHT = 37;
+const LIST_ROW_HEIGHT = 59;
+const CARD_HEIGHT = 74;
+const CARD_GAP = 4;
+const SECTION_HEADER_HEIGHT = 30;
 
 loadPlugins();
 startClipboardMonitor();
@@ -39,9 +48,38 @@ effect(() => {
 });
 
 effect(() => {
-  const height = launcherMode() === "webview" ? pluginHeight() + 61 : 520;
+  const height = launcherMode() === "webview" ? pluginHeight() + 61 : launcherHeight();
   mainWindow()?.setBounds({ size: { width: 720, height } });
 });
+
+function launcherHeight(): number {
+  if (launcherMode() === "list") {
+    const rows = Math.max(1, Math.min(listItems().length, 7));
+    return clampHeight(SEARCH_BAR_HEIGHT + FOOTER_HEIGHT + 6 + rows * LIST_ROW_HEIGHT);
+  }
+  const list = items().slice(0, 80);
+  if (list.length === 0) return SEARCH_BAR_HEIGHT + FOOTER_HEIGHT + 160;
+  let content = 6;
+  let index = 0;
+  while (index < list.length) {
+    const section = list[index].section;
+    let count = 1;
+    while (index + count < list.length && list[index + count].section === section) count += 1;
+    if (section === "recent" || section === "plugins") {
+      const rows = Math.ceil(count / LAUNCHER_CARD_COLUMNS);
+      content += SECTION_HEADER_HEIGHT + rows * CARD_HEIGHT + Math.max(0, rows - 1) * CARD_GAP;
+    } else {
+      if (section) content += SECTION_HEADER_HEIGHT;
+      content += count * LIST_ROW_HEIGHT;
+    }
+    index += count;
+  }
+  return clampHeight(SEARCH_BAR_HEIGHT + FOOTER_HEIGHT + content);
+}
+
+function clampHeight(height: number): number {
+  return Math.max(220, Math.min(520, height));
+}
 
 effect(() => {
   const dark = colorScheme() === "dark";

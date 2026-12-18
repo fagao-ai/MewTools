@@ -7,7 +7,7 @@ const NAMESPACE = "launcher";
 const STORAGE_KEY = "usage-v1";
 const MAX_ENTRIES = 60;
 const MAX_PREFERENCES = 100;
-export const RECENT_VISIBLE = 5;
+export const RECENT_VISIBLE = 18;
 
 interface StoredEntry {
   item: SearchItem;
@@ -116,15 +116,6 @@ export function usageStats(
     preferred: !!normalizedQuery && current.preferences[normalizedQuery] === itemId,
     useCount: current.entries[itemId]?.useCount || 0,
   };
-}
-
-export function pluginUseCount(pluginId: string): number {
-  const current = loadState();
-  let total = 0;
-  for (const entry of Object.values(current.entries)) {
-    if (entry.item.pluginId === pluginId) total += entry.useCount;
-  }
-  return total;
 }
 
 export function recentItems(limit = 8): SearchItem[] {

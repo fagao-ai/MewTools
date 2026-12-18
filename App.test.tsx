@@ -1,10 +1,11 @@
 import { expect, open, test } from "nsh/test";
 
-test("shows the launcher search box", async () => {
+test("shows the launcher empty state and search results", async () => {
   const app = await open(".");
-  const texts = app.texts();
-  expect(texts.includes("计算器")).toBeTruthy();
-  expect(texts.includes("JSON 格式化")).toBeTruthy();
+  expect(app.texts().includes("暂无最近使用")).toBeTruthy();
+  await app.type("id:search-input", "json");
+  expect(app.value("id:search-input")).toBe("json");
+  expect(app.texts().includes("JSON 格式化")).toBeTruthy();
 });
 
 test("shows built-in calculator results", async () => {

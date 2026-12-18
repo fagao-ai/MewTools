@@ -32,7 +32,7 @@
   },
   "window": {
     "title": "Mewtools",
-    "defaultSize": { "width": 720, "height": 520 },
+    "defaultSize": { "width": 720, "height": 300 },
     "defaultPosition": "center",
     "frame": "none",
     "transparent": true,

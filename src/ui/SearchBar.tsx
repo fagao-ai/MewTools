@@ -1,5 +1,6 @@
-import { effect, Text, View } from "nsh";
+import { effect, keymap, Text, View } from "nsh";
 import { Input } from "nsh/base";
+import type { SearchItem } from "../types";
 import { colors } from "../core/theme";
 import { closePlugin, executeItem, handleEscape } from "../core/actions";
 import { focusSearchInput, registerSearchInput } from "../core/input";
@@ -11,6 +12,7 @@ import {
   activePlugin,
   inputFocusTick,
   items,
+  LAUNCHER_CARD_COLUMNS,
   launcherMode,
   listItems,
   query,
@@ -26,6 +28,27 @@ effect(() => {
   launcherMode();
   inputFocusTick();
   setTimeout(() => focusSearchInput(), 0);
+});
+
+effect(() => {
+  const removeVertical = keymap.bind(
+    {
+      up: () => handleKey({ key: "ArrowUp" }),
+      down: () => handleKey({ key: "ArrowDown" }),
+    },
+    { when: "always", passThrough: true },
+  );
+  const removeHorizontal = keymap.bind(
+    {
+      left: () => navigateLauncherItems("ArrowLeft"),
+      right: () => navigateLauncherItems("ArrowRight"),
+    },
+    { when: "always", passThrough: true },
+  );
+  return () => {
+    removeVertical();
+    removeHorizontal();
+  };
 });
 
 function displayPluginName(id: string): string {
@@ -256,7 +279,67 @@ function handleKey(event: { key: string }): void {
     }
     return;
   }
-  const count = items().length;
-  if (event.key === "ArrowDown") selectedIndex.set(count ? (selectedIndex() + 1) % count : 0);
-  if (event.key === "ArrowUp") selectedIndex.set(count ? (selectedIndex() - 1 + count) % count : 0);
+  navigateLauncherItems(event.key);
+}
+
+function navigateLauncherItems(key: string): void {
+  const list = items();
+  const count = list.length;
+  if (!count) return;
+  const index = Math.min(selectedIndex(), count - 1);
+  const current = list[index];
+  const section = current.section;
+  const cardSection = section === "recent" || section === "plugins";
+
+  if (cardSection && (key === "ArrowLeft" || key === "ArrowRight")) {
+    const start = sectionStart(list, index);
+    const column = (index - start) % LAUNCHER_CARD_COLUMNS;
+    if (key === "ArrowLeft" && column > 0) selectedIndex.set(index - 1);
+    if (
+      key === "ArrowRight" &&
+      column < LAUNCHER_CARD_COLUMNS - 1 &&
+      index + 1 < count &&
+      list[index + 1].section === section
+    ) {
+      selectedIndex.set(index + 1);
+    }
+    return;
+  }
+
+  if (key === "ArrowDown") {
+    if (cardSection) {
+      const start = sectionStart(list, index);
+      const end = sectionEnd(list, index, section);
+      if (index + LAUNCHER_CARD_COLUMNS < end) selectedIndex.set(index + LAUNCHER_CARD_COLUMNS);
+      else if (end < count) selectedIndex.set(end);
+      else selectedIndex.set(index + 1 < count ? index + 1 : 0);
+      return;
+    }
+    selectedIndex.set((index + 1) % count);
+    return;
+  }
+
+  if (key === "ArrowUp") {
+    if (cardSection) {
+      const start = sectionStart(list, index);
+      if (index - LAUNCHER_CARD_COLUMNS >= start) selectedIndex.set(index - LAUNCHER_CARD_COLUMNS);
+      else if (start > 0) selectedIndex.set(start - 1);
+      else selectedIndex.set((index - 1 + count) % count);
+      return;
+    }
+    selectedIndex.set((index - 1 + count) % count);
+  }
+}
+
+function sectionStart(list: SearchItem[], index: number): number {
+  const section = list[index].section;
+  let start = index;
+  while (start > 0 && list[start - 1].section === section) start -= 1;
+  return start;
+}
+
+function sectionEnd(list: SearchItem[], index: number, section: SearchItem["section"]): number {
+  let end = index + 1;
+  while (end < list.length && list[end].section === section) end += 1;
+  return end;
 }

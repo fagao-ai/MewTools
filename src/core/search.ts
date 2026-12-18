@@ -17,7 +17,7 @@ import {
 import { findPlugin, pluginIcon, pluginName } from "./plugin_loader";
 import { matchesSearch, normalizeSearchText, scoreSearchText } from "./pinyin";
 import { evaluateExpression } from "./calculator";
-import { pluginUseCount, RECENT_VISIBLE, recentItems, usageRevision, usageStats } from "./usage";
+import { RECENT_VISIBLE, recentItems, usageRevision, usageStats } from "./usage";
 import {
   matchesFilesCommand,
   matchesOverCommand,
@@ -216,44 +216,7 @@ function emptyQueryItems(): SearchItem[] {
       ? { ...item, section: "recent" as const, sectionFirst: true, sectionTotal: recentTotal }
       : { ...item, section: "recent" as const },
   );
-  const recentIds = new Set(allRecent.map((item) => item.id));
-
-  const pluginItems = plugins()
-    .map((plugin) => ({
-      id: `plugin:${plugin.id}`,
-      name: pluginName(plugin),
-      desc: plugin.manifest.description,
-      type: "plugin" as const,
-      pluginId: plugin.id,
-      icon: pluginIcon(plugin),
-    }))
-    .filter((item) => !recentIds.has(item.id))
-    .sort(
-      (left, right) =>
-        pluginUseCount(right.pluginId) - pluginUseCount(left.pluginId) ||
-        left.name.localeCompare(right.name, "zh-Hans-CN"),
-    )
-    .map((item, index) =>
-      index === 0
-        ? { ...item, section: "plugins" as const, sectionFirst: true }
-        : { ...item, section: "plugins" as const },
-    );
-
-  const clipboardItems = clipboardHistory()
-    .slice(0, 5)
-    .map((item) => ({
-      id: `clip:${item.id}`,
-      name: item.text.slice(0, 80),
-      desc: "剪贴板",
-      type: "clipboard" as const,
-    }))
-    .map((item, index) =>
-      index === 0
-        ? { ...item, section: "clipboard" as const, sectionFirst: true }
-        : { ...item, section: "clipboard" as const },
-    );
-
-  return [...recent, ...pluginItems, ...clipboardItems].slice(0, 100);
+  return recent;
 }
 
 export function filterItems(query: string): SearchItem[] {
