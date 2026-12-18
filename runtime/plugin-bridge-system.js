@@ -317,6 +317,8 @@
     const browserWindows = new Map();
     const browserWindowReadyCallbacks = new Map();
     let browserWindowSequence = 0;
+    let mainPushQueryCallback = null;
+    let mainPushSelectCallback = null;
     let windowSeed = 0;
     for (let index = 0; index < WINDOW_ID.length; index += 1) {
       windowSeed = (windowSeed * 31 + WINDOW_ID.charCodeAt(index)) >>> 0;
@@ -719,6 +721,55 @@
           // CustomEvent is optional in minimal webviews.
         }
         void rpc("preloadHostEvent", ["ipcMessage", detail]).catch(() => {});
+        return;
+      }
+      if (message.method === "__mainPushQuery") {
+        const payload = message.payload || {};
+        const requestId = String(payload.requestId || "");
+        const action = payload.action || {};
+        Promise.resolve()
+          .then(() =>
+            typeof mainPushQueryCallback === "function" ? mainPushQueryCallback(action) : [],
+          )
+          .then((raw) => {
+            let results = raw;
+            if (results && results.type === "list" && Array.isArray(results.data)) {
+              results = results.data;
+            }
+            if (!Array.isArray(results)) results = [];
+            const normalized = results
+              .slice(0, 12)
+              .map((item) => ({
+                text: item && item.text != null ? String(item.text) : "",
+                title: item && item.title != null ? String(item.title) : "",
+                icon: item && item.icon != null ? String(item.icon) : "",
+              }))
+              .filter((item) => item.text || item.title);
+            post({ method: "mainPushResult", args: [requestId, normalized] });
+          })
+          .catch((error) => {
+            console.error("onMainPush callback failed:", error);
+            post({ method: "mainPushResult", args: [requestId, []] });
+          });
+        return;
+      }
+      if (message.method === "__mainPushSelect") {
+        const payload = message.payload || {};
+        const requestId = String(payload.requestId || "");
+        const selectData = payload.selectData || {};
+        Promise.resolve()
+          .then(() =>
+            typeof mainPushSelectCallback === "function"
+              ? mainPushSelectCallback(selectData)
+              : false,
+          )
+          .then((shouldEnter) =>
+            post({ method: "mainPushSelectResult", args: [requestId, shouldEnter === true] }),
+          )
+          .catch((error) => {
+            console.error("onMainPush selectCallback failed:", error);
+            post({ method: "mainPushSelectResult", args: [requestId, false] });
+          });
       }
     });
 
@@ -894,6 +945,19 @@
     apis.redirect = (label, payload) => {
       post({ method: "redirect", args: [label, payload] });
       return true;
+    };
+    apis.onMainPush = (callback, selectCallback) => {
+      mainPushQueryCallback = typeof callback === "function" ? callback : null;
+      mainPushSelectCallback = typeof selectCallback === "function" ? selectCallback : null;
+      post({
+        method: "mainPushRegister",
+        args: [
+          {
+            query: !!mainPushQueryCallback,
+            select: !!mainPushSelectCallback,
+          },
+        ],
+      });
     };
   };
 })();

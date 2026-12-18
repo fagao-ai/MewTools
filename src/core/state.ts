@@ -5,6 +5,7 @@ import type {
   InstalledPlugin,
   LauncherMode,
   ListItem,
+  PendingEnterExtra,
   SearchItem,
 } from "../types";
 import type { WindowRef } from "nsh/desktop";
@@ -34,4 +35,5 @@ export const statusMessage = signal("");
 export const listItems = signal<ListItem[]>([]);
 export const selectedListIndex = signal(0);
 export const pendingPayload = signal<unknown>(null);
+export const pendingExtra = signal<PendingEnterExtra | null>(null);
 export const inputFocusTick = signal(0);

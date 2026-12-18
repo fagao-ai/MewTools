@@ -10,6 +10,7 @@ const BADGES: Record<SearchItem["type"], string> = {
   app: "应用",
   plugin: "插件",
   command: "命令",
+  mainpush: "动态",
   clipboard: "剪贴板",
   calculator: "计算",
   setting: "设置",
@@ -127,7 +128,14 @@ function SectionHeader(props: { group: () => ItemGroup }) {
   const group = () => props.group();
   const section = group().section;
   if (!section) return null;
-  const title = section === "recent" ? "最近使用" : section === "plugins" ? "插件推荐" : "剪贴板";
+  const title =
+    section === "recent"
+      ? "最近使用"
+      : section === "plugins"
+        ? "插件推荐"
+        : section === "dynamic"
+          ? "插件动态"
+          : "剪贴板";
   const total = group().items[0]?.sectionTotal || 0;
   return (
     <View

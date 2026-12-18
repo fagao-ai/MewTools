@@ -43,6 +43,7 @@ const SUPPORTED = new Set([
   "onPluginReady",
   "onPluginOut",
   "onPluginDetach",
+  "onMainPush",
   "onThemeChange",
   "setSubInput",
   "removeSubInput",

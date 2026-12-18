@@ -1,5 +1,5 @@
 import { Clipboard } from "nsh";
-import type { SearchItem } from "../types";
+import type { PendingEnterExtra, SearchItem } from "../types";
 import {
   items,
   activeCmd,
@@ -9,6 +9,7 @@ import {
   mainWindow,
   launcherMode,
   listItems,
+  pendingExtra,
   pendingPayload,
   pluginHeight,
   query,
@@ -28,6 +29,7 @@ import { invalidateDynamicFeatures } from "./dynamic_features";
 import { closeBrowserWindowsForPlugin } from "./browser_windows";
 import { isPluginEnabled } from "./settings";
 import { openSettingsWindow } from "./settings_window";
+import { selectMainPushItem } from "./main_push";
 
 export function executeItem(index: number): void {
   const item = itemsAt(index);
@@ -35,6 +37,23 @@ export function executeItem(index: number): void {
   if (item.type === "setting") {
     mainWindow()?.hide();
     openSettingsWindow();
+    return;
+  }
+  if (item.type === "mainpush" && item.mainPush && item.pluginId) {
+    void (async () => {
+      const shouldEnter = await selectMainPushItem(item);
+      if (!shouldEnter || !item.pluginId || !item.mainPush) return;
+      openPlugin(
+        item.pluginId,
+        item.mainPush.featureCode,
+        item.mainPush.action.payload,
+        item.mainPush.featureType,
+        {
+          option: item.mainPush.option,
+          inputState: item.mainPush.action.inputState,
+        },
+      );
+    })();
     return;
   }
   recordUsage(item, query());
@@ -64,6 +83,7 @@ export function openPlugin(
   cmd?: string,
   payload?: unknown,
   cmdType?: string,
+  extra?: PendingEnterExtra,
 ): void {
   const plugin = findPlugin(pluginId);
   if (!plugin) {
@@ -91,6 +111,7 @@ export function openPlugin(
   activeCmd.set(cmd ?? null);
   activeCmdType.set(cmdType ?? null);
   pendingPayload.set(payload ?? null);
+  pendingExtra.set(extra ?? null);
   query.set("");
   subInput.set("");
   subInputPlaceholder.set("");
@@ -120,6 +141,7 @@ export function closePlugin(isKill = false): void {
   activeCmd.set(null);
   activeCmdType.set(null);
   pendingPayload.set(null);
+  pendingExtra.set(null);
   listItems.set([]);
   selectedListIndex.set(0);
   subInput.set("");

@@ -41,9 +41,10 @@ const TYPE_ORDER: Record<SearchItem["type"], number> = {
   app: 0,
   plugin: 1,
   command: 2,
-  clipboard: 3,
-  calculator: 4,
-  setting: 5,
+  mainpush: 3,
+  clipboard: 4,
+  calculator: 5,
+  setting: 6,
 };
 
 export function getApps(): SearchItem[] {

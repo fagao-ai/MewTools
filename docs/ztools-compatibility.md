@@ -15,6 +15,7 @@ Mewtools 在 WebView 注入 `window.mewtools`，并同时挂载可扩展别名 `
 ### 生命周期与输入
 
 - `onPluginEnter` / `onPluginReady` / `onPluginOut` / `onPluginDetach`
+- `onMainPush(callback, selectCallback?)`：声明了 `features[].mainPush` 的插件在后台预加载，输入匹配指令时动态返回结果；选中结果调用 `selectCallback`，返回 `true` 时带着 `option` 进入插件
 - `onThemeChange` / `isDarkColors` / `getThemeInfo`
 - `setSubInput` / `removeSubInput` / `setSubInputValue`
 - `subInputFocus` / `subInputBlur` / `subInputSelect`
@@ -104,7 +105,6 @@ Mewtools 在 WebView 注入 `window.mewtools`，并同时挂载可扩展别名 `
 ## 已知缺口
 
 - `db` 尚未实现云端复制同步与完整 PouchDB 冲突处理
-- 尚未实现 `onMainPush`（后台预加载插件并参与主搜索推荐）
 - 子窗口支持常用 BrowserWindow 方法，但尚未覆盖完整 Electron BrowserWindow / WebContents / IPC 能力
 - preload 运行在独立 Node/Bun 进程，无法直接使用 DOM
 - preload 进程依赖本机可用的 Bun 或 Node，未安装时会退化为不可用

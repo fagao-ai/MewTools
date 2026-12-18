@@ -2,6 +2,7 @@ export type SearchItemType =
   | "app"
   | "plugin"
   | "command"
+  | "mainpush"
   | "clipboard"
   | "calculator"
   | "setting";
@@ -20,9 +21,28 @@ export interface SearchItem {
   value?: string;
   payload?: unknown;
   icon?: string;
-  section?: "recent" | "plugins" | "clipboard";
+  section?: "recent" | "plugins" | "clipboard" | "dynamic";
   sectionFirst?: boolean;
   sectionTotal?: number;
+  mainPush?: {
+    option: MainPushResult;
+    action: MainPushAction;
+    featureCode: string;
+    featureType: string;
+  };
+}
+
+export interface MainPushResult {
+  text: string;
+  title?: string;
+  icon?: string;
+}
+
+export interface MainPushAction {
+  code: string;
+  type: string;
+  payload: unknown;
+  inputState?: Record<string, unknown>;
 }
 
 export interface PluginManifest {
@@ -87,6 +107,11 @@ export interface InstalledPlugin {
   manifest: PluginManifest;
 }
 
+export interface PendingEnterExtra {
+  option?: unknown;
+  inputState?: unknown;
+}
+
 export interface AppSettings {
   hotkey: string;
   launchAtLogin: boolean;
@@ -112,6 +137,7 @@ export interface BridgeMessage {
   method?: string;
   args?: unknown[];
   windowId?: string;
+  pluginId?: string;
   payload?: unknown;
   text?: string;
   key?: string;

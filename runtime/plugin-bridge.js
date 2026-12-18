@@ -41,7 +41,7 @@
     if (!window.nsh || typeof window.nsh.postMessage !== "function") return;
     const payload =
       message && typeof message === "object"
-        ? Object.assign({}, message, { windowId: WINDOW_ID })
+        ? Object.assign({}, message, { windowId: WINDOW_ID, pluginId: PLUGIN_ID })
         : message;
     window.nsh.postMessage(JSON.stringify(payload));
   }
@@ -135,7 +135,9 @@
       message.method === "__browserWindowReady" ||
       message.method === "__browserWindowError" ||
       message.method === "__browserWindowClosed" ||
-      message.method === "__browserWindowState"
+      message.method === "__browserWindowState" ||
+      message.method === "__mainPushQuery" ||
+      message.method === "__mainPushSelect"
     ) {
       if (typeof extraHostHandler === "function") extraHostHandler(message);
     }

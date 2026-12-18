@@ -8,6 +8,7 @@ import {
   activeCmdType,
   activePlugin,
   mainWindow,
+  pendingExtra,
   pluginHeight,
   plugins,
   query,
@@ -35,6 +36,11 @@ import {
   sendToParentFromWindow,
   sendToWindowByNumericId,
 } from "./browser_windows";
+import {
+  registerMainPushCallbacks,
+  resolveMainPushQuery,
+  resolveMainPushSelect,
+} from "./main_push";
 import {
   blurSearchInput,
   focusSearchInput,
@@ -255,7 +261,9 @@ export async function handleRpc(data: string): Promise<void> {
     return;
   }
 
-  const pluginId = activePlugin();
+  const active = activePlugin();
+  const claimedPlugin = typeof message.pluginId === "string" ? message.pluginId : "";
+  const pluginId = claimedPlugin && findPlugin(claimedPlugin) ? claimedPlugin : active;
   if (!pluginId) return;
   const method = message.method || "";
   const args = message.args || [];
@@ -265,6 +273,20 @@ export async function handleRpc(data: string): Promise<void> {
   let result: unknown = null;
   try {
     switch (method) {
+      case "mainPushRegister": {
+        const info = args[0] as { query?: boolean; select?: boolean } | undefined;
+        registerMainPushCallbacks(pluginId, senderWindowId, info || {});
+        result = true;
+        break;
+      }
+      case "mainPushResult":
+        resolveMainPushQuery(pluginId, asString(args, 0), args[1]);
+        result = true;
+        break;
+      case "mainPushSelectResult":
+        resolveMainPushSelect(pluginId, asString(args, 0), args[1]);
+        result = true;
+        break;
       case "createBrowserWindow":
         result = createPluginBrowserWindow(pluginId, senderWindowId, args[0]);
         break;
@@ -696,12 +718,15 @@ export function notifyPluginEnter(payload?: unknown): void {
       featureType = typedCommand.type;
     }
   }
-  const enterPayload = {
+  const extra = pendingExtra();
+  const enterPayload: Record<string, unknown> = {
     code: cmd ?? "",
     type: featureType,
     payload: payload == null ? "" : payload,
     from: "main",
   };
+  if (extra && extra.option !== undefined) enterPayload.option = extra.option;
+  if (extra && extra.inputState !== undefined) enterPayload.inputState = extra.inputState;
   postToPlugin({ method: "__enter", payload: enterPayload });
   if (pluginId) notifyPreloadHostEvent(pluginId, "enter", enterPayload);
 }

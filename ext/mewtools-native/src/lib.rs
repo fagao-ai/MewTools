@@ -1,4 +1,4 @@
-//! Mewtools native layer: plugin WebViews, persistence and OS capabilities.
+//! Mewtools native layer: plugin WebViews, persistence, crypto and OS capabilities.
 
 mod active_window;
 mod app_discovery;

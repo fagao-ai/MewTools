@@ -30,6 +30,8 @@ import { invalidateActiveWindow } from "./src/core/active_window";
 import { initLauncherHotkey, loadSettings } from "./src/core/settings";
 import { openSettingsWindow, setSettingsWindowRenderer } from "./src/core/settings_window";
 import { SettingsWindow } from "./src/ui/SettingsWindow";
+import { MainPushHosts } from "./src/ui/MainPushHosts";
+import { mainPushItems, refreshMainPush } from "./src/core/main_push";
 
 const SEARCH_BAR_HEIGHT = 60;
 const FOOTER_HEIGHT = 37;
@@ -96,15 +98,33 @@ function windowDimension(value: unknown, fallback: number, minimum: number): num
 
 void initLauncherHotkey(showLauncher);
 
+let lastLauncherKey = "";
+
 effect(() => {
   const mode = launcherMode();
   const text = query();
+  const pushed = mainPushItems();
+  const key = `${mode}\u0000${text}`;
   if (mode === "launcher") {
-    items.set(filterItems(text));
+    const base = filterItems(text);
+    const combined =
+      pushed.length > 0
+        ? [...base.slice(0, 12), ...pushed, ...base.slice(12)]
+        : base;
+    items.set(combined.slice(0, 80));
   } else {
     items.set([]);
   }
-  selectedIndex.set(0);
+  if (key !== lastLauncherKey) {
+    lastLauncherKey = key;
+    selectedIndex.set(0);
+  }
+});
+
+effect(() => {
+  const mode = launcherMode();
+  const text = query();
+  void refreshMainPush(mode === "launcher" ? text : "");
 });
 
 effect(() => {
@@ -228,6 +248,7 @@ function App() {
       <If when={launcherMode() !== "webview"}>
         <Footer />
       </If>
+      <MainPushHosts />
     </View>
   );
 }
