@@ -723,7 +723,7 @@ export function notifyPluginEnter(payload?: unknown): void {
     code: cmd ?? "",
     type: featureType,
     payload: payload == null ? "" : payload,
-    from: "main",
+    from: extra?.from ?? "main",
   };
   if (extra && extra.option !== undefined) enterPayload.option = extra.option;
   if (extra && extra.inputState !== undefined) enterPayload.inputState = extra.inputState;

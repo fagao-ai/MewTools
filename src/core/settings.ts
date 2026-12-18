@@ -6,9 +6,11 @@ import type { AppSettings } from "../types";
 const NAMESPACE = "app";
 const STORAGE_KEY = "settings-v1";
 export const DEFAULT_HOTKEY = "alt+space";
+export const DEFAULT_SUPER_PANEL_HOTKEY = "alt+shift+space";
 
 const DEFAULTS: AppSettings = {
   hotkey: DEFAULT_HOTKEY,
+  superPanelHotkey: DEFAULT_SUPER_PANEL_HOTKEY,
   launchAtLogin: false,
   disabledPlugins: [],
   uninstalledPlugins: [],
@@ -17,10 +19,14 @@ const DEFAULTS: AppSettings = {
 export const settings = signal<AppSettings>({ ...DEFAULTS });
 export const hotkeyStatus = signal<"idle" | "ok" | "failed">("idle");
 export const hotkeyError = signal("");
+export const superPanelHotkeyStatus = signal<"idle" | "ok" | "failed">("idle");
+export const superPanelHotkeyError = signal("");
 
 let loaded = false;
 let registeredHotkey = "";
 let launcherCallback: (() => void) | null = null;
+let registeredSuperPanelHotkey = "";
+let superPanelCallback: (() => void) | null = null;
 
 function uniqueStrings(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
@@ -29,8 +35,13 @@ function uniqueStrings(value: unknown): string[] {
 
 function normalizeSettings(raw: Partial<AppSettings> | null | undefined): AppSettings {
   const hotkey = typeof raw?.hotkey === "string" && raw.hotkey.trim() ? raw.hotkey.trim() : DEFAULT_HOTKEY;
+  const superPanelHotkey =
+    typeof raw?.superPanelHotkey === "string" && raw.superPanelHotkey.trim()
+      ? raw.superPanelHotkey.trim()
+      : DEFAULT_SUPER_PANEL_HOTKEY;
   return {
     hotkey,
+    superPanelHotkey,
     launchAtLogin: raw?.launchAtLogin === true,
     disabledPlugins: uniqueStrings(raw?.disabledPlugins),
     uninstalledPlugins: uniqueStrings(raw?.uninstalledPlugins),
@@ -91,6 +102,12 @@ export async function applyLauncherHotkey(
     hotkeyError.set(message);
     return { ok: false, hotkey: settings().hotkey, error: message };
   }
+  if (hotkey === registeredSuperPanelHotkey) {
+    const message = "该快捷键已被超级面板占用";
+    hotkeyStatus.set("failed");
+    hotkeyError.set(message);
+    return { ok: false, hotkey: settings().hotkey, error: message };
+  }
   if (hotkey === registeredHotkey) {
     updateSettings({ hotkey });
     hotkeyStatus.set("ok");
@@ -133,6 +150,76 @@ export async function initLauncherHotkey(callback: () => void): Promise<void> {
       registeredHotkey = DEFAULT_HOTKEY;
       hotkeyStatus.set("failed");
       hotkeyError.set(`原快捷键不可用，已临时回退到 ${DEFAULT_HOTKEY}`);
+    }
+  } catch {
+    // Neither the preferred nor the default shortcut could be registered.
+  }
+}
+
+export async function applySuperPanelHotkey(
+  value: string,
+): Promise<{ ok: boolean; hotkey: string; error?: string }> {
+  const hotkey = normalizeHotkey(value);
+  if (!hotkey) {
+    const message = "快捷键不能为空";
+    superPanelHotkeyStatus.set("failed");
+    superPanelHotkeyError.set(message);
+    return { ok: false, hotkey: settings().superPanelHotkey, error: message };
+  }
+  if (hotkey === registeredHotkey) {
+    const message = "该快捷键已被启动器占用";
+    superPanelHotkeyStatus.set("failed");
+    superPanelHotkeyError.set(message);
+    return { ok: false, hotkey: settings().superPanelHotkey, error: message };
+  }
+  if (hotkey === registeredSuperPanelHotkey) {
+    updateSettings({ superPanelHotkey: hotkey });
+    superPanelHotkeyStatus.set("ok");
+    superPanelHotkeyError.set("");
+    return { ok: true, hotkey };
+  }
+  try {
+    const registered = await GlobalShortcut.register(hotkey, () => superPanelCallback?.());
+    if (!registered) {
+      const message = "快捷键注册失败，可能已被其他应用占用";
+      superPanelHotkeyStatus.set("failed");
+      superPanelHotkeyError.set(message);
+      return { ok: false, hotkey: settings().superPanelHotkey, error: message };
+    }
+    if (registeredSuperPanelHotkey && registeredSuperPanelHotkey !== hotkey) {
+      GlobalShortcut.unregister(registeredSuperPanelHotkey);
+    }
+    registeredSuperPanelHotkey = hotkey;
+    updateSettings({ superPanelHotkey: hotkey });
+    superPanelHotkeyStatus.set("ok");
+    superPanelHotkeyError.set("");
+    return { ok: true, hotkey };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    superPanelHotkeyStatus.set("failed");
+    superPanelHotkeyError.set(message);
+    return { ok: false, hotkey: settings().superPanelHotkey, error: message };
+  }
+}
+
+export async function initSuperPanelHotkey(callback: () => void): Promise<void> {
+  superPanelCallback = callback;
+  loadSettings();
+  const preferred =
+    normalizeHotkey(settings().superPanelHotkey) || DEFAULT_SUPER_PANEL_HOTKEY;
+  const result = await applySuperPanelHotkey(preferred);
+  if (result.ok || preferred === DEFAULT_SUPER_PANEL_HOTKEY) return;
+  try {
+    const fallback = await GlobalShortcut.register(
+      DEFAULT_SUPER_PANEL_HOTKEY,
+      () => superPanelCallback?.(),
+    );
+    if (fallback) {
+      registeredSuperPanelHotkey = DEFAULT_SUPER_PANEL_HOTKEY;
+      superPanelHotkeyStatus.set("failed");
+      superPanelHotkeyError.set(
+        `原快捷键不可用，已临时回退到 ${DEFAULT_SUPER_PANEL_HOTKEY}`,
+      );
     }
   } catch {
     // Neither the preferred nor the default shortcut could be registered.

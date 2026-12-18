@@ -107,16 +107,28 @@ export interface InstalledPlugin {
   manifest: PluginManifest;
 }
 
+export type PluginEnterFrom = "main" | "panel" | "hotkey" | "redirect";
+
 export interface PendingEnterExtra {
   option?: unknown;
   inputState?: unknown;
+  from?: PluginEnterFrom;
 }
 
 export interface AppSettings {
   hotkey: string;
+  superPanelHotkey: string;
   launchAtLogin: boolean;
   disabledPlugins: string[];
   uninstalledPlugins: string[];
+}
+
+export interface SuperPanelContext {
+  text: string;
+  files: ClipboardFile[];
+  image: string | null;
+  windowInfo: ActiveWindowInfo | null;
+  source: "selection" | "clipboard" | "files" | "image" | "window" | "none";
 }
 
 export interface ClipboardItem {

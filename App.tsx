@@ -27,11 +27,19 @@ import { PluginPanel } from "./src/ui/PluginPanel";
 import { ListMode } from "./src/ui/ListMode";
 import { PluginBrowserWindow } from "./src/ui/PluginBrowserWindow";
 import { invalidateActiveWindow } from "./src/core/active_window";
-import { initLauncherHotkey, loadSettings } from "./src/core/settings";
+import { initLauncherHotkey, initSuperPanelHotkey, loadSettings } from "./src/core/settings";
 import { openSettingsWindow, setSettingsWindowRenderer } from "./src/core/settings_window";
 import { SettingsWindow } from "./src/ui/SettingsWindow";
 import { MainPushHosts } from "./src/ui/MainPushHosts";
 import { mainPushItems, refreshMainPush } from "./src/core/main_push";
+import { SuperPanel } from "./src/ui/SuperPanel";
+import {
+  openSuperPanel,
+  setSuperPanelWindowRenderer,
+  superPanelPosition,
+  SUPER_PANEL_HEIGHT,
+  SUPER_PANEL_WIDTH,
+} from "./src/core/super_panel";
 
 const SEARCH_BAR_HEIGHT = 60;
 const FOOTER_HEIGHT = 37;
@@ -96,7 +104,30 @@ function windowDimension(value: unknown, fallback: number, minimum: number): num
   return Number.isFinite(number) ? Math.max(minimum, Math.round(number)) : fallback;
 }
 
+setSuperPanelWindowRenderer(() =>
+  Window.open(() => <SuperPanel />, {
+    id: "super-panel",
+    title: "Mewtools 超级面板",
+    defaultSize: { width: SUPER_PANEL_WIDTH, height: SUPER_PANEL_HEIGHT },
+    defaultPosition: superPanelPosition(),
+    frame: "none",
+    transparent: true,
+    shadow: true,
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    closable: true,
+    taskbar: false,
+    level: "floating",
+    workspaces: "all",
+    closeOnBlur: true,
+    closeOnEscape: true,
+    closeOnPress: true,
+  }),
+);
+
 void initLauncherHotkey(showLauncher);
+void initSuperPanelHotkey(() => void openSuperPanel());
 
 let lastLauncherKey = "";
 
@@ -336,6 +367,7 @@ function LauncherTray() {
     onClick: () => showLauncher(),
     menu: [
       { label: "打开 Mewtools", onSelect: showLauncher },
+      { label: "超级面板", onSelect: () => void openSuperPanel() },
       { label: "设置…", onSelect: openSettingsWindow },
       { type: "separator" },
       { label: "退出", onSelect: () => Application.quit() },

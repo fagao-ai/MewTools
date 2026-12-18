@@ -102,14 +102,22 @@ Mewtools 在 WebView 注入 `window.mewtools`，并同时挂载可扩展别名 `
 - `platform`：Feature 可声明单个平台或平台数组，按当前系统过滤
 - `onPluginEnter` 回调收到 `{ code, type, payload, from }`
 
+### 超级面板
+
+- 全局快捷键默认 `Alt+Shift+Space`，可在设置中修改，也可从托盘菜单「超级面板」打开
+- 触发时优先模拟 `Cmd/Ctrl+C` 捕获选中文本，再回退到剪贴板文件、图片、文本和当前活动窗口
+- 自动匹配已启用插件的 `over` / `regex` / `files` / `img` / `window` 指令，按 `files`、`img`、`regex`、`over`、`window` 优先级排序
+- 面板内支持输入过滤、上下键选择、回车打开、`Esc` 或失焦关闭；输入关键词时也可搜索其他插件指令
+- 进入插件时传入匹配后的 payload（文件数组、图片 Data URL、文本、窗口信息），`onPluginEnter` 的 `from` 为 `"panel"`
+
 ## 已知缺口
 
 - `db` 尚未实现云端复制同步与完整 PouchDB 冲突处理
 - 子窗口支持常用 BrowserWindow 方法，但尚未覆盖完整 Electron BrowserWindow / WebContents / IPC 能力
 - preload 运行在独立 Node/Bun 进程，无法直接使用 DOM
 - preload 进程依赖本机可用的 Bun 或 Node，未安装时会退化为不可用
-- 超级面板（划词选中触发）、`zbrowser`、`runFFmpeg`、AI 模型调用、`startDrag` 与桌面录屏源尚未覆盖
-- 剪贴板上下文来自系统剪贴板轮询，尚未实现 Super Panel 的划词选中触发
+- 超级面板尚未实现 ZTools 的中键长按触发，目前通过全局快捷键与托盘菜单呼出
+- `zbrowser`、`runFFmpeg`、AI 模型调用、`startDrag` 与桌面录屏源尚未覆盖
 
 ## 扫描真实插件兼容率
 

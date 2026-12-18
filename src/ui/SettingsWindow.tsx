@@ -8,11 +8,14 @@ import { colors } from "../core/theme";
 import { plugins } from "../core/state";
 import {
   applyLauncherHotkey,
+  applySuperPanelHotkey,
   DEFAULT_HOTKEY,
+  DEFAULT_SUPER_PANEL_HOTKEY,
   hotkeyError,
   refreshLaunchAtLogin,
   setLaunchAtLogin,
   settings,
+  superPanelHotkeyError,
 } from "../core/settings";
 import {
   clearPluginData,
@@ -31,6 +34,8 @@ type SettingsTab = "general" | "plugins" | "about";
 const activeTab = signal<SettingsTab>("general");
 const hotkeyDraft = signal(DEFAULT_HOTKEY);
 const hotkeyMessage = signal("");
+const superPanelHotkeyDraft = signal(DEFAULT_SUPER_PANEL_HOTKEY);
+const superPanelHotkeyMessage = signal("");
 const startupMessage = signal("");
 const pluginMessage = signal("");
 const busyPlugin = signal("");
@@ -157,6 +162,69 @@ function Toggle(props: { value: () => boolean; onPress: () => void; disabled?: b
   );
 }
 
+function HotkeyCard(props: {
+  title: string;
+  desc: string;
+  placeholder: string;
+  example: string;
+  value: () => string;
+  onChange: (value: string) => void;
+  onApply: () => void;
+  onReset: () => void;
+  message: () => string;
+  error: () => string;
+}) {
+  return (
+    <Card>
+      <SectionTitle title={props.title} desc={props.desc} />
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <View
+          style={{
+            flex: 1,
+            height: 36,
+            paddingHorizontal: 10,
+            borderRadius: 8,
+            justifyContent: "center",
+            backgroundColor: colors.pluginBg(),
+            borderWidth: 1,
+            borderColor: colors.controlBorder(),
+          }}
+        >
+          <Input
+            value={props.value()}
+            placeholder={props.placeholder}
+            onChange={(event) => props.onChange(event.value)}
+            onSubmit={props.onApply}
+            style={{
+              height: 32,
+              fontSize: 13,
+              color: colors.fg(),
+              backgroundColor: "transparent",
+              placeholderColor: colors.muted(),
+            }}
+          />
+        </View>
+        <PillButton label="应用" tone="primary" onPress={props.onApply} />
+        <PillButton label="恢复默认" onPress={props.onReset} />
+      </View>
+      <Text style={{ fontSize: 11, color: colors.muted() }}>{props.example}</Text>
+      <If when={props.message() || props.error()}>
+        <Text
+          style={{
+            fontSize: 11,
+            fontWeight: "500",
+            color: props.message().startsWith("已保存")
+              ? colors.primaryText()
+              : colors.warning(),
+          }}
+        >
+          {props.message() || props.error()}
+        </Text>
+      </If>
+    </Card>
+  );
+}
+
 function GeneralTab() {
   const onApplyHotkey = () => {
     hotkeyMessage.set("");
@@ -166,6 +234,18 @@ function GeneralTab() {
         hotkeyMessage.set(`已保存：${result.hotkey}`);
       } else {
         hotkeyMessage.set(result.error || "快捷键保存失败");
+      }
+    });
+  };
+
+  const onApplySuperPanelHotkey = () => {
+    superPanelHotkeyMessage.set("");
+    void applySuperPanelHotkey(superPanelHotkeyDraft()).then((result) => {
+      if (result.ok) {
+        superPanelHotkeyDraft.set(result.hotkey);
+        superPanelHotkeyMessage.set(`已保存：${result.hotkey}`);
+      } else {
+        superPanelHotkeyMessage.set(result.error || "快捷键保存失败");
       }
     });
   };
@@ -182,65 +262,37 @@ function GeneralTab() {
 
   return (
     <View style={{ gap: 12 }}>
-      <Card>
-        <SectionTitle
-          title="全局快捷键"
-          desc="用于唤起 Mewtools 启动器，修改后立即生效。"
-        />
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <View
-            style={{
-              flex: 1,
-              height: 36,
-              paddingHorizontal: 10,
-              borderRadius: 8,
-              justifyContent: "center",
-              backgroundColor: colors.pluginBg(),
-              borderWidth: 1,
-              borderColor: colors.controlBorder(),
-            }}
-          >
-            <Input
-              value={hotkeyDraft()}
-              placeholder="alt+space"
-              onChange={(event) => hotkeyDraft.set(event.value)}
-              onSubmit={onApplyHotkey}
-              style={{
-                height: 32,
-                fontSize: 13,
-                color: colors.fg(),
-                backgroundColor: "transparent",
-                placeholderColor: colors.muted(),
-              }}
-            />
-          </View>
-          <PillButton label="应用" tone="primary" onPress={onApplyHotkey} />
-          <PillButton
-            label="恢复默认"
-            onPress={() => {
-              hotkeyDraft.set(DEFAULT_HOTKEY);
-              hotkeyMessage.set("");
-            }}
-          />
-        </View>
-        <Text style={{ fontSize: 11, color: colors.muted() }}>
-          示例：alt+space、mod+space、ctrl+alt+k（mod 在 macOS 为 Command，其他平台为 Ctrl）
-        </Text>
-        <If when={hotkeyMessage() || hotkeyError()}>
-          <Text
-            style={{
-              fontSize: 11,
-              fontWeight: "500",
-              color:
-                hotkeyMessage().startsWith("已保存")
-                  ? colors.primaryText()
-                  : colors.warning(),
-            }}
-          >
-            {hotkeyMessage() || hotkeyError()}
-          </Text>
-        </If>
-      </Card>
+      <HotkeyCard
+        title="全局快捷键"
+        desc="用于唤起 Mewtools 启动器，修改后立即生效。"
+        placeholder="alt+space"
+        example="示例：alt+space、mod+space、ctrl+alt+k（mod 在 macOS 为 Command，其他平台为 Ctrl）"
+        value={hotkeyDraft}
+        onChange={(value) => hotkeyDraft.set(value)}
+        onApply={onApplyHotkey}
+        onReset={() => {
+          hotkeyDraft.set(DEFAULT_HOTKEY);
+          hotkeyMessage.set("");
+        }}
+        message={hotkeyMessage}
+        error={hotkeyError}
+      />
+
+      <HotkeyCard
+        title="超级面板快捷键"
+        desc="呼出上下文指令面板，匹配选中文本、剪贴板与当前窗口。"
+        placeholder="alt+shift+space"
+        example="示例：alt+shift+space、mod+alt+space（与启动器快捷键冲突时会提示）"
+        value={superPanelHotkeyDraft}
+        onChange={(value) => superPanelHotkeyDraft.set(value)}
+        onApply={onApplySuperPanelHotkey}
+        onReset={() => {
+          superPanelHotkeyDraft.set(DEFAULT_SUPER_PANEL_HOTKEY);
+          superPanelHotkeyMessage.set("");
+        }}
+        message={superPanelHotkeyMessage}
+        error={superPanelHotkeyError}
+      />
 
       <Card>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
@@ -510,10 +562,10 @@ function AboutTab() {
       <Card>
         <SectionTitle title="ZTools 兼容" />
         <Text style={{ fontSize: 12, color: colors.secondary() }}>
-          支持 ZTools .asar 导入、preload Sidecar、动态 Feature、窗口命令、子窗口与父子 IPC、db / dbStorage / dbCryptoStorage、剪贴板与文件对话框等常用能力。
+          支持 ZTools .asar 导入、preload Sidecar、动态 Feature、窗口命令、超级面板、子窗口与父子 IPC、db / dbStorage / dbCryptoStorage、剪贴板与文件对话框等常用能力。
         </Text>
         <Text style={{ fontSize: 11, color: colors.muted() }}>
-          当前未覆盖：onMainPush、zbrowser、runFFmpeg、AI 模型调用、super panel、startDrag 等。
+          当前未覆盖：zbrowser、runFFmpeg、AI 模型调用、startDrag、中键长按触发超级面板等。
         </Text>
       </Card>
     </View>
@@ -525,6 +577,7 @@ export function SettingsWindow() {
     if (initialized) return;
     initialized = true;
     hotkeyDraft.set(settings().hotkey || DEFAULT_HOTKEY);
+    superPanelHotkeyDraft.set(settings().superPanelHotkey || DEFAULT_SUPER_PANEL_HOTKEY);
     void refreshLaunchAtLogin();
   });
 
