@@ -272,6 +272,16 @@ pub fn send_keys(keys: &[String]) {
     }
 }
 
+/// Types text into the focused application.
+pub fn type_text(text: &str) -> bool {
+    use enigo::{Enigo, Keyboard, Settings};
+    let mut enigo = match Enigo::new(&Settings::default()) {
+        Ok(value) => value,
+        Err(_) => return false,
+    };
+    enigo.text(text).is_ok()
+}
+
 fn mouse_enigo() -> Option<enigo::Enigo> {
     enigo::Enigo::new(&enigo::Settings::default()).ok()
 }

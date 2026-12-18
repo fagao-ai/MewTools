@@ -15,7 +15,7 @@ Mewtools 在 WebView 注入 `window.mewtools`，并同时挂载可扩展别名 `
 ### 生命周期与输入
 
 - `onPluginEnter` / `onPluginReady` / `onPluginOut` / `onPluginDetach`
-- `onThemeChange` / `isDarkColors`
+- `onThemeChange` / `isDarkColors` / `getThemeInfo`
 - `setSubInput` / `removeSubInput` / `setSubInputValue`
 - `subInputFocus` / `subInputBlur` / `subInputSelect`
 
@@ -23,6 +23,10 @@ Mewtools 在 WebView 注入 `window.mewtools`，并同时挂载可扩展别名 `
 
 - `hideMainWindow` / `showMainWindow`
 - `setExpendHeight` / `outPlugin` / `hidePlugin`
+- `getWindowType`（主窗口返回 `main`）
+- `hideMainWindowPasteText` / `hideMainWindowPasteImage` / `hideMainWindowPasteFile` / `hideMainWindowTypeString`
+- `redirect(label, payload?)`：按指令或 `[插件标题, 指令名]` 跳转，多个同名指令时回到搜索页筛选
+- 窗口命令：支持 `features[].cmds` 的 `window` 类型，按当前/前一个活动窗口的 `app`、`bundleId`、`className`、`title` 匹配并传入窗口信息
 
 ### 数据
 
@@ -33,6 +37,7 @@ Mewtools 在 WebView 注入 `window.mewtools`，并同时挂载可扩展别名 `
 - 附件支持 `Uint8Array`、`ArrayBuffer`、`Buffer`、base64 字符串；异步 `db.promises.postAttachment` 额外支持 `Blob`
 - 异步 `db.promises.*` 覆盖全部文档与附件 API
 - 同步 `dbStorage.setItem` / `dbStorage.getItem` / `dbStorage.removeItem`
+- 动态 Feature：`getFeatures(codes?)` / `setFeature(feature)` / `removeFeature(code)`，按插件隔离持久化，修改后自动参与启动器搜索；静态与动态 Feature 均按 `platform` 过滤
 - 按插件隔离：`plugin/<id>/doc`、`plugin/<id>/storage` 与 `plugin/<id>/attachment`
 - `_rev` 使用 PouchDB 风格字符串（如 `2-1a2b3c4d...`），兼容旧版数字 `_rev` 自动迁移
 
@@ -47,30 +52,36 @@ Mewtools 在 WebView 注入 `window.mewtools`，并同时挂载可扩展别名 `
 
 ### 文件与系统
 
-- `showOpenDialog` / `showSaveDialog`
+- 同步 `showOpenDialog` / `showSaveDialog`（直接调用系统原生阻塞对话框，返回数组或路径字符串）
 - `selectFile` / `selectFiles` / `selectDirectory` / `selectFolder` / `pickFiles`
 - `shellOpenExternal` / `shellOpenPath` / `shellOpenWithDefaultApp`
 - `shellShowItemInFolder` / `shellTrashItem` / `shellBeep`
 - `getAppName` / `getAppVersion` / `getAppId` / `getAppPath` / `getPath`
+- `getPath("pluginData")` / `getPath("module")` / `getPath("home")` / `getPath("downloads")` 等标准目录
+- `getNativeId`（稳定的 32 位十六进制设备标识）
+- `getUser`（未登录返回 `null`） / `isPurchasedUser`（返回 `false`）
 - `isDev` / `isMacOS` / `isWindows` / `isLinux`
 - `getSystemInfo` / `getCurrentFolderPath` / `readCurrentFolderPath`
+- `readCurrentFolderPath` 返回 Promise；`readCurrentBrowserUrl` 支持 macOS 主流浏览器与 Windows UI Automation，其余平台返回空串
 - `getPathForFile`（WebView 的 `File` 对象若带 `path` 或 `webkitRelativePath` 则返回，否则返回空字符串）
-- `getFileIcon`
+- `getFileIcon`（同步返回 Data URL）
 - `showNotification` / `notify`
 
 ### 屏幕
 
-- `screenCapture`（返回 `{ isOk, url }`，支持 callback）
+- `screenCapture`（异步返回 PNG Data URL，callback 首个参数为图片 Data URL，与 ZTools/uTools 一致）
 - `screenColorPick`（返回 `{ hex, rgb, r, g, b }`，支持 callback）
 - `getCursorScreenPoint`
-- `getPrimaryDisplay` / `getAllDisplays` / `getDisplayNearestPoint`
+- `getPrimaryDisplay` / `getAllDisplays` / `getDisplayNearestPoint` / `getDisplayMatching`
+- Electron 风格的显示器对象：`bounds` / `workArea` 均为 `{ x, y, width, height }`，并带 `scaleFactor`、`workAreaSize` 等字段
+- `dipToScreenPoint` / `screenToDipPoint` / `dipToScreenRect` / `screenToDipRect`
 
 ### Preload Sidecar
 
 - preload 运行在独立 Bun/Node Sidecar 中，按插件隔离并支持死亡重启
 - `window.<exposed>` 对象会在页面脚本执行前注入，支持同步返回值、异步 Promise 与函数返回值
 - 回调参数与进度回调通过事件通道回传；`onPluginEnter` / `onPluginOut` 会同步分发给 preload
-- 提供最小 `window.ztools` / `utools` 兼容对象，包括 `getPath`（含 `pluginData`）、同步 `dbStorage`、剪贴板、对话框、屏幕捕获和 `onPluginEnter/Out`
+- 提供最小 `window.ztools` / `utools` 兼容对象，包括 `getPath`（含 `pluginData` / `module`）、同步 `dbStorage`、动态 Feature、剪贴板、对话框、屏幕捕获、显示器信息和 `onPluginEnter/Out`
 - 提供最小 `electron.clipboard` / `webUtils` 适配；preload 自己挂到 `ztools` 上的扩展（例如 `ztools.shell.exec`）也会暴露给页面
 - `window.preload.<method>(...args)` 仍保留，转发到 preload 模块导出或同名全局方法
 - 长任务通过请求 ID 多路复用，下载等异步操作运行期间仍可并发调用 `cancel()` 等控制方法
@@ -82,14 +93,18 @@ Mewtools 在 WebView 注入 `window.mewtools`，并同时挂载可扩展别名 `
 - `files`：自动读取剪贴板文件，支持 `fileType`、`extensions`、`match`、`minLength`、`maxLength`
 - `img`：自动读取剪贴板图片，payload 为 Base64 Data URL
 - `over`：使用剪贴板文本或输入文本，支持 `exclude`、`minLength`、`maxLength`
+- `window`：读取当前/前一个活动窗口，支持 `match.app`、`match.className` / `match.class`、`match.title`
+- `platform`：Feature 可声明单个平台或平台数组，按当前系统过滤
 - `onPluginEnter` 回调收到 `{ code, type, payload, from }`
 
 ## 已知缺口
 
 - `db` 尚未实现云端复制同步与完整 PouchDB 冲突处理
-- preload 运行在独立 Node/Bun 进程，无法直接使用 DOM；Electron 模块只提供常用最小适配，不包含完整 BrowserWindow / IPC 能力
+- 尚未实现 `onMainPush`（后台预加载插件并参与主搜索推荐）
+- 尚未实现 `createBrowserWindow` / `sendToParent` 子窗口与完整 Electron BrowserWindow / IPC 能力
+- preload 运行在独立 Node/Bun 进程，无法直接使用 DOM
 - preload 进程依赖本机可用的 Bun 或 Node，未安装时会退化为不可用
-- `window` 类型指令（当前活动窗口匹配）与超级面板尚未覆盖
+- 超级面板（划词选中触发）、`zbrowser`、`runFFmpeg`、AI 模型调用、`dbCryptoStorage`、`startDrag`、`findInPage` 与桌面录屏源尚未覆盖
 - 剪贴板上下文来自系统剪贴板轮询，尚未实现 Super Panel 的划词选中触发
 
 ## 扫描真实插件兼容率

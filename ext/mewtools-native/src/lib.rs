@@ -1,11 +1,15 @@
 //! Mewtools native layer: plugin WebViews, persistence and OS capabilities.
 
+mod active_window;
 mod app_discovery;
 mod asar;
+mod device_id;
 mod dialogs;
 mod document_store;
+mod plugin_features;
 mod plugin_server;
 mod plugins;
+mod powershell;
 mod sidecar;
 mod system_bridge;
 
@@ -76,6 +80,28 @@ impl System {
     /// Returns OS, user and app information as JSON.
     pub fn system_info() -> String {
         system_bridge::system_info(env!("CARGO_PKG_VERSION"), cfg!(debug_assertions)).to_string()
+    }
+
+    /// Returns a stable 32-character hexadecimal device identifier.
+    pub fn native_id() -> String {
+        device_id::native_id()
+    }
+
+    /// Returns the active (or previously active) window as JSON.
+    pub fn active_window() -> String {
+        serde_json::to_string(&active_window::active_window()).unwrap_or_else(|_| "{}".into())
+    }
+
+    /// Reads the active browser tab URL, or returns an empty string.
+    pub async fn read_current_browser_url() -> String {
+        nsh_core::element::blocking(active_window::read_current_browser_url)
+            .await
+            .unwrap_or_default()
+    }
+
+    /// Types text into the focused application.
+    pub fn type_text(text: String) -> bool {
+        system_bridge::type_text(&text)
     }
 
     /// Reads the current file manager folder, falling back to cwd.
@@ -510,15 +536,28 @@ fn bridge_script(plugin_id: &str, dark: bool) -> String {
             ),
         );
     }
+    if let Ok(root) = PLUGIN_ROOT.lock()
+        && let Some(root) = root.as_ref()
+    {
+        paths.insert(
+            "module".into(),
+            serde_json::Value::String(root.join(plugin_id).to_string_lossy().to_string()),
+        );
+    }
     let (cursor_x, cursor_y) = system_bridge::cursor_position();
+    let dynamic_features = plugin_features::load(plugin_id);
+    let displays = display_snapshot();
     let runtime = serde_json::json!({
         "paths": paths,
         "appPath": system_bridge::app_path(),
+        "nativeId": device_id::native_id(),
+        "windowType": "main",
+        "features": dynamic_features.clone(),
         "systemInfo": system_bridge::system_info(&app_version, is_dev),
         "clipboardFiles": system_bridge::clipboard_files(),
         "cursor": { "x": cursor_x, "y": cursor_y },
         "currentFolder": "",
-        "displays": [],
+        "displays": displays.clone(),
     });
     let preload_runtime = serde_json::json!({
         "pluginId": plugin_id,
@@ -526,6 +565,11 @@ fn bridge_script(plugin_id: &str, dark: bool) -> String {
         "os": os_name(),
         "isDev": is_dev,
         "dark": dark,
+        "nativeId": device_id::native_id(),
+        "windowType": "main",
+        "features": dynamic_features,
+        "cursor": { "x": cursor_x, "y": cursor_y },
+        "displays": displays,
         "paths": paths,
         "appPath": system_bridge::app_path(),
         "systemInfo": system_bridge::system_info(&app_version, is_dev),
@@ -550,15 +594,73 @@ fn bridge_script(plugin_id: &str, dark: bool) -> String {
     let plugin_id_json = serde_json::to_string(plugin_id).unwrap_or_else(|_| "\"\"".into());
     let version_json =
         serde_json::to_string(&app_version).unwrap_or_else(|_| "\"0.1.0\"".into());
-    BRIDGE_JS
+    format!("{BRIDGE_SYSTEM_JS}\n{BRIDGE_JS}")
         .replace("__MEW_VERSION__", &version_json)
         .replace("__MEW_DEV__", if is_dev { "true" } else { "false" })
         .replace("__MEW_OS_NAME__", os_name())
         .replace("__MEW_DARK__", if dark { "true" } else { "false" })
+        .replace("__MEW_WINDOW_TYPE__", "\"main\"")
+        .replace(
+            "__MEW_NATIVE_ID__",
+            &serde_json::to_string(&device_id::native_id()).unwrap_or_else(|_| "\"\"".into()),
+        )
         .replace("__PLUGIN_ID__", &plugin_id_json)
         .replace("__PLUGIN_DATA__", &snapshot_json)
         .replace("__PRELOAD_GLOBALS__", &preload_json)
         .replace("__PLUGIN_BASE__", &plugin_base_json)
+}
+
+fn display_snapshot() -> serde_json::Value {
+    let displays = nsh_core::element::desktop::displays();
+    let list: Vec<serde_json::Value> = displays
+        .into_iter()
+        .map(|display| {
+            let bounds = display.bounds;
+            let visible = display.visible_bounds;
+            serde_json::json!({
+                "id": (display.id.0 & 0x7fff_ffff) as u32,
+                "bounds": {
+                    "x": bounds.origin.x.0,
+                    "y": bounds.origin.y.0,
+                    "width": bounds.size.width.0,
+                    "height": bounds.size.height.0,
+                },
+                "workArea": {
+                    "x": visible.origin.x.0,
+                    "y": visible.origin.y.0,
+                    "width": visible.size.width.0,
+                    "height": visible.size.height.0,
+                },
+                "visibleBounds": {
+                    "x": visible.origin.x.0,
+                    "y": visible.origin.y.0,
+                    "width": visible.size.width.0,
+                    "height": visible.size.height.0,
+                },
+                "workAreaSize": {
+                    "width": visible.size.width.0,
+                    "height": visible.size.height.0,
+                },
+                "size": {
+                    "width": bounds.size.width.0,
+                    "height": bounds.size.height.0,
+                },
+                "primary": display.primary,
+                "name": display.name,
+                "scaleFactor": display.scale_factor,
+                "refreshRate": display.refresh_rate,
+                "rotation": 0,
+                "internal": false,
+                "colorDepth": 24,
+                "depthPerComponent": 8,
+                "colorSpace": "srgb",
+                "monochrome": false,
+                "accelerometerSupport": "unknown",
+                "touchSupport": "unknown",
+            })
+        })
+        .collect();
+    serde_json::Value::Array(list)
 }
 
 fn preload_globals_for(plugin_id: &str, runtime: &serde_json::Value) -> serde_json::Value {
@@ -609,6 +711,7 @@ const fn os_name() -> &'static str {
 
 // Kept next to the preload host so packaged apps use the matching bridge.
 const BRIDGE_JS: &str = include_str!("../../../runtime/plugin-bridge.js");
+const BRIDGE_SYSTEM_JS: &str = include_str!("../../../runtime/plugin-bridge-system.js");
 
 #[native_module("mewtools-native")]
 fn native(registry: &mut Registry) {

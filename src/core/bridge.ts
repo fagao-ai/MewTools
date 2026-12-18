@@ -9,14 +9,22 @@ import {
   activePlugin,
   mainWindow,
   pluginHeight,
+  plugins,
   query,
   subInput,
   subInputPlaceholder,
   subInputVisible,
 } from "./state";
-import { closePlugin, handleEscape } from "./actions";
+import { closePlugin, handleEscape, openPlugin } from "./actions";
 import { findPlugin, pluginName, pluginPreload } from "./plugin_loader";
 import { sidecarCall, startSidecarIfNeeded } from "./sidecar";
+import {
+  getDynamicFeatures,
+  pluginFeatures,
+  removeDynamicFeature,
+  setDynamicFeature,
+} from "./dynamic_features";
+import { planRedirect } from "./redirect";
 import {
   blurSearchInput,
   focusSearchInput,
@@ -82,6 +90,8 @@ function runtimeSnapshot(): Record<string, unknown> {
     const value = System.getPath(name);
     if (value) paths[name] = value;
   }
+  const currentPlugin = activePlugin();
+  if (currentPlugin && paths.plugins) paths.module = `${paths.plugins}/${currentPlugin}`;
   let systemInfo: unknown = {};
   try {
     systemInfo = JSON.parse(System.systemInfo());
@@ -103,15 +113,46 @@ function runtimeSnapshot(): Record<string, unknown> {
   let displayList: unknown[] = [];
   try {
     displayList = displays().map((display) => ({
-      id: display.id,
-      bounds: display.bounds,
-      workArea: display.visibleBounds,
-      visibleBounds: display.visibleBounds,
+      id: Number.parseInt(display.id, 16) & 0x7fffffff,
+      bounds: {
+        x: display.bounds.origin.x,
+        y: display.bounds.origin.y,
+        width: display.bounds.size.width,
+        height: display.bounds.size.height,
+      },
+      workArea: {
+        x: display.visibleBounds.origin.x,
+        y: display.visibleBounds.origin.y,
+        width: display.visibleBounds.size.width,
+        height: display.visibleBounds.size.height,
+      },
+      visibleBounds: {
+        x: display.visibleBounds.origin.x,
+        y: display.visibleBounds.origin.y,
+        width: display.visibleBounds.size.width,
+        height: display.visibleBounds.size.height,
+      },
+      workAreaSize: {
+        width: display.visibleBounds.size.width,
+        height: display.visibleBounds.size.height,
+      },
+      size: {
+        width: display.bounds.size.width,
+        height: display.bounds.size.height,
+      },
       primary: display.primary,
       name: display.name,
       scaleFactor: display.scaleFactor,
       refreshRate: display.refreshRate ?? null,
       cutouts: display.cutouts,
+      rotation: 0,
+      internal: false,
+      colorDepth: 24,
+      depthPerComponent: 8,
+      colorSpace: "srgb",
+      monochrome: false,
+      accelerometerSupport: "unknown",
+      touchSupport: "unknown",
     }));
   } catch {
     displayList = [];
@@ -119,6 +160,8 @@ function runtimeSnapshot(): Record<string, unknown> {
   return {
     paths,
     appPath: System.appPath(),
+    nativeId: System.nativeId(),
+    windowType: "main",
     systemInfo,
     clipboardFiles,
     cursor,
@@ -143,6 +186,36 @@ function notifyClipboardFiles(): void {
 
 function notifyCurrentFolder(): void {
   postToPlugin({ method: "__runtimeInfo", payload: { currentFolder: System.currentFolderPath() } });
+}
+
+function notifyRuntimeFeatures(pluginId: string): void {
+  postToPlugin({
+    method: "__runtimeInfo",
+    payload: { features: getDynamicFeatures(pluginId) },
+  });
+}
+
+function pasteKeyList(): string[] {
+  return platform() === "macos" ? ["cmd", "v"] : ["ctrl", "v"];
+}
+
+function pasteKeyCombo(): string {
+  return platform() === "macos" ? "cmd+v" : "ctrl+v";
+}
+
+async function withHiddenWindow<T>(action: () => T | Promise<T>): Promise<T> {
+  mainWindow()?.hide();
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  return action();
+}
+
+async function hideThenCopyAndPaste(copy: () => boolean): Promise<boolean> {
+  return withHiddenWindow(async () => {
+    if (!copy()) return false;
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    System.simulateKeyboardTap(pasteKeyCombo());
+    return true;
+  });
 }
 
 async function invokePreload(pluginId: string, method: string, args: unknown[]): Promise<unknown> {
@@ -313,6 +386,46 @@ export async function handleRpc(data: string): Promise<void> {
       case "getCopyedImage":
         result = System.clipboardImage() || null;
         break;
+      case "getFeatures":
+        result = getDynamicFeatures(
+          pluginId,
+          Array.isArray(args[0]) ? args[0].map(String) : undefined,
+        );
+        break;
+      case "setFeature":
+        result = setDynamicFeature(pluginId, args[0]);
+        notifyRuntimeFeatures(pluginId);
+        break;
+      case "removeFeature":
+        result = removeDynamicFeature(pluginId, asString(args, 0));
+        notifyRuntimeFeatures(pluginId);
+        break;
+      case "redirect": {
+        const plan = planRedirect(plugins(), getDynamicFeatures, args[0], args[1]);
+        if (plan.kind === "plugin") {
+          if (activePlugin() && activePlugin() !== plan.pluginId) {
+            notifyPluginOut({ isKill: false });
+          }
+          openPlugin(plan.pluginId, plan.featureCode, plan.payload, plan.cmdType);
+          result = true;
+        } else if (plan.kind === "search") {
+          if (activePlugin()) closePlugin();
+          mainWindow()?.show();
+          mainWindow()?.focus();
+          query.set(plan.query);
+          requestSearchFocus();
+          result = true;
+        } else {
+          result = false;
+        }
+        break;
+      }
+      case "readCurrentFolderPath":
+        result = System.currentFolderPath();
+        break;
+      case "readCurrentBrowserUrl":
+        result = await System.readCurrentBrowserUrl();
+        break;
       case "simulateKeyboardTap": {
         const keys = Array.isArray(args[0]) ? args[0] : [args[0]];
         System.simulateKeyboardTap(keys.map(String).join("+"));
@@ -341,10 +454,34 @@ export async function handleRpc(data: string): Promise<void> {
         break;
       }
       case "pasteText": {
-        const pasteKeys = platform() === "macos" ? ["cmd", "v"] : ["ctrl", "v"];
-        mainWindow()?.hide();
-        await new Promise((resolve) => setTimeout(resolve, 80));
-        result = System.pasteText(asString(args, 0), JSON.stringify(pasteKeys));
+        await withHiddenWindow(() => {
+          result = System.pasteText(asString(args, 0), JSON.stringify(pasteKeyList()));
+        });
+        break;
+      }
+      case "hideMainWindowPasteText": {
+        await withHiddenWindow(() => {
+          result = System.pasteText(asString(args, 0), JSON.stringify(pasteKeyList()));
+        });
+        break;
+      }
+      case "hideMainWindowPasteImage": {
+        const source = asString(args, 0);
+        result = await hideThenCopyAndPaste(() => System.copyImage(source));
+        break;
+      }
+      case "hideMainWindowPasteFile": {
+        const raw = args[0];
+        const paths = Array.isArray(raw) ? raw.map(String) : [String(raw ?? "")];
+        result = await hideThenCopyAndPaste(() =>
+          System.copyFiles(JSON.stringify(paths.filter((path) => path.length > 0))),
+        );
+        break;
+      }
+      case "hideMainWindowTypeString": {
+        await withHiddenWindow(() => {
+          result = System.typeText(asString(args, 0));
+        });
         break;
       }
       case "shellOpenExternal":
@@ -483,7 +620,9 @@ export function notifyPluginEnter(payload?: unknown): void {
     }
   }
   const cmd = activeCmd();
-  const feature = plugin?.manifest.features?.find((candidate) => candidate.code === cmd);
+  const feature = plugin
+    ? pluginFeatures(plugin).find((candidate) => candidate.code === cmd)
+    : undefined;
   let featureType = activeCmdType() || feature?.type || "text";
   if (!activeCmdType() && feature) {
     const typedCommand = (feature.cmds || []).find(

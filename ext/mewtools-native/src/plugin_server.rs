@@ -9,7 +9,7 @@ use std::sync::{Condvar, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-const MAX_REQUEST_BYTES: usize = 16 * 1024;
+const MAX_REQUEST_BYTES: usize = 64 * 1024;
 
 struct Server {
     port: u16,
@@ -128,6 +128,10 @@ fn handle_connection(mut stream: TcpStream, root: &Path, token: &str) {
         handle_events(&mut stream, &plugin_id, query);
         return;
     }
+    if requested == "__mewtools__/host-call" {
+        handle_host_call(&mut stream, &plugin_id, query);
+        return;
+    }
     let file_request = if requested.is_empty() || requested.ends_with('/') {
         format!("{requested}index.html")
     } else {
@@ -201,6 +205,75 @@ fn handle_events(stream: &mut TcpStream, plugin_id: &str, query: &str) {
             let _ = EVENT_READY.wait_timeout(guard, wait);
         }
     }
+}
+
+fn handle_host_call(stream: &mut TcpStream, plugin_id: &str, query: &str) {
+    let Some(payload) = decode_preload_call(query) else {
+        respond(
+            stream,
+            "400 Bad Request",
+            "application/json",
+            br#"{"error":"invalid host request"}"#,
+        );
+        return;
+    };
+    let method = payload
+        .get("method")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("");
+    let args = payload
+        .get("args")
+        .and_then(serde_json::Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let result: Result<serde_json::Value, String> = match method {
+        "showOpenDialog" => {
+            let options = args
+                .first()
+                .cloned()
+                .unwrap_or_else(|| serde_json::json!({}));
+            Ok(crate::dialogs::pick_paths_sync(&options.to_string()))
+        }
+        "showSaveDialog" => {
+            let options = args
+                .first()
+                .cloned()
+                .unwrap_or_else(|| serde_json::json!({}));
+            Ok(crate::dialogs::pick_save_path_sync(&options.to_string()))
+        }
+        "getCursorScreenPoint" => {
+            let (x, y) = crate::system_bridge::cursor_position();
+            Ok(serde_json::json!({ "x": x, "y": y }))
+        }
+        "getFileIcon" => {
+            let path = args
+                .first()
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("");
+            Ok(serde_json::Value::String(
+                crate::system_bridge::file_icon_data_url(path),
+            ))
+        }
+        "setFeature" => {
+            let feature = args.first().cloned().unwrap_or(serde_json::Value::Null);
+            Ok(crate::plugin_features::set(plugin_id, &feature))
+        }
+        "removeFeature" => {
+            let code = args
+                .first()
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("");
+            Ok(serde_json::json!(crate::plugin_features::remove(
+                plugin_id, code
+            )))
+        }
+        _ => Err(format!("unsupported host method: {method}")),
+    };
+    let body = match result {
+        Ok(value) => serde_json::to_vec(&serde_json::json!({ "result": value })).unwrap_or_default(),
+        Err(error) => serde_json::to_vec(&serde_json::json!({ "error": error })).unwrap_or_default(),
+    };
+    respond(stream, "200 OK", "application/json", &body);
 }
 
 fn pending_events(plugin_id: &str, since: u64) -> Vec<(u64, String)> {

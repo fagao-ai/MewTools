@@ -3,6 +3,7 @@ import type { InstalledPlugin, ListItem } from "../types";
 import { activeCmd, activePlugin, listItems, mainWindow, query, selectedListIndex, statusMessage } from "./state";
 import { findPlugin, pluginIcon, pluginName, pluginPreload } from "./plugin_loader";
 import { sidecarCall } from "./sidecar";
+import { pluginFeatures } from "./dynamic_features";
 
 let requestSequence = 0;
 
@@ -39,7 +40,7 @@ function normalizeItems(result: unknown): ListItem[] {
 function fallbackItems(plugin: InstalledPlugin, query: string): ListItem[] {
   const normalized = query.trim().toLowerCase();
   const items: ListItem[] = [];
-  for (const feature of plugin.manifest.features || []) {
+  for (const feature of pluginFeatures(plugin)) {
     for (const command of feature.cmds || []) {
       const label = typeof command === "string" ? command : command.label || "";
       if (!label) continue;

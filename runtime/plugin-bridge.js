@@ -3,6 +3,8 @@
   const PLUGIN_ID = __PLUGIN_ID__;
   const APP_VERSION = __MEW_VERSION__;
   const IS_DEV = __MEW_DEV__;
+  const WINDOW_TYPE = __MEW_WINDOW_TYPE__;
+  const NATIVE_ID = __MEW_NATIVE_ID__;
   const INITIAL_DATA = __PLUGIN_DATA__;
   const PRELOAD_GLOBALS = __PRELOAD_GLOBALS__;
   const PLUGIN_BASE = __PLUGIN_BASE__;
@@ -11,6 +13,9 @@
   const runtime = Object.assign({
     paths: {},
     appPath: "",
+    nativeId: NATIVE_ID,
+    windowType: WINDOW_TYPE,
+    features: [],
     systemInfo: {},
     clipboardFiles: [],
     cursor: { x: 0, y: 0 },
@@ -497,6 +502,9 @@
         const dataDir = runtime.paths && runtime.paths.data ? runtime.paths.data : "";
         return dataDir ? `${dataDir}/plugin-data/${PLUGIN_ID}` : "";
       }
+      if (key === "module") {
+        return runtime.paths && runtime.paths.module ? String(runtime.paths.module) : "";
+      }
       const value = runtime.paths ? runtime.paths[key] : null;
       return value == null ? "" : String(value);
     },
@@ -513,48 +521,6 @@
     getCurrentFolderPath() {
       post({ method: "refreshCurrentFolder", args: [] });
       return runtime.currentFolder || null;
-    },
-    readCurrentFolderPath() {
-      return apis.getCurrentFolderPath();
-    },
-    getCursorScreenPoint() {
-      post({ method: "refreshRuntime", args: [] });
-      return clone(runtime.cursor) || { x: 0, y: 0 };
-    },
-    getAllDisplays() {
-      return clone(runtime.displays) || [];
-    },
-    getPrimaryDisplay() {
-      const displays = runtime.displays || [];
-      const primary = displays.find((display) => display && display.primary) || displays[0];
-      return primary ? clone(primary) : null;
-    },
-    getDisplayNearestPoint(point) {
-      const displays = runtime.displays || [];
-      if (displays.length === 0) return null;
-      const x = Number(point && point.x) || 0;
-      const y = Number(point && point.y) || 0;
-      let best = null;
-      let bestDistance = Infinity;
-      for (const display of displays) {
-        const bounds = display && (display.bounds || display.workArea);
-        if (!bounds || !bounds.origin || !bounds.size) continue;
-        const left = bounds.origin.x;
-        const top = bounds.origin.y;
-        const width = bounds.size.width;
-        const height = bounds.size.height;
-        if (x >= left && x <= left + width && y >= top && y <= top + height) {
-          return clone(display);
-        }
-        const dx = x - (left + width / 2);
-        const dy = y - (top + height / 2);
-        const distance = dx * dx + dy * dy;
-        if (distance < bestDistance) {
-          bestDistance = distance;
-          best = display;
-        }
-      }
-      return best ? clone(best) : null;
     },
     onPluginEnter(callback) {
       enterCallback = typeof callback === "function" ? callback : null;
@@ -621,7 +587,8 @@
       return true;
     },
     copyFile(path) {
-      post({ method: "copyFiles", args: [[String(path)]] });
+      const list = Array.isArray(path) ? path.map(String) : [String(path)];
+      post({ method: "copyFiles", args: [list] });
       return true;
     },
     copyFiles(paths) {
@@ -677,10 +644,6 @@
       post({ method: "shellBeep", args: [] });
       return true;
     },
-    showOpenDialog: (options) =>
-      rpc("showOpenDialog", [options || {}]).then((result) => (result == null ? undefined : result)),
-    showSaveDialog: (options) =>
-      rpc("showSaveDialog", [options || {}]).then((result) => (result == null ? undefined : result)),
     selectFile: (options) =>
       rpc("selectFile", [options || {}]).then((result) => (result == null ? undefined : result)),
     selectFiles: (options) =>
@@ -693,15 +656,9 @@
       rpc("selectDirectory", [options || {}]).then((result) => (result == null ? undefined : result)),
     pickFiles: (options) =>
       rpc("showOpenDialog", [options || {}]).then((result) => result || []),
-    screenCapture(callback) {
-      return rpc("screenCapture", []).then((result) => {
-        if (typeof callback === "function") callback(result);
-        return result;
-      });
-    },
     screenColorPick(callback) {
       return rpc("screenColorPick", []).then((result) => {
-        if (typeof callback === "function") callback(result);
+        if (typeof callback === "function" && result) callback(result);
         return result;
       });
     },
@@ -713,6 +670,17 @@
   };
   apis.version = APP_VERSION;
   apis.notify = apis.showNotification;
+  window.__mewtoolsInstallSystem({
+    apis,
+    runtime,
+    clone,
+    rpc,
+    post,
+    PLUGIN_BASE,
+    getDark: () => currentDark,
+    base64Url,
+  });
+  delete window.__mewtoolsInstallSystem;
   const hostTargets = new Map([
     ["ztools", apis],
     ["utools", apis],

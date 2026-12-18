@@ -24,6 +24,7 @@ import { System as NativeSystem } from "mewtools-native";
 import { focusSearchInput, requestSearchFocus } from "./input";
 import { refreshList } from "./list";
 import { recordUsage } from "./usage";
+import { invalidateDynamicFeatures } from "./dynamic_features";
 
 export function executeItem(index: number): void {
   const item = itemsAt(index);
@@ -61,6 +62,7 @@ export function openPlugin(
     statusMessage.set("插件不存在");
     return;
   }
+  invalidateDynamicFeatures(pluginId);
   const main = pluginMain(plugin)?.trim();
   if (isRemoteMain(main)) {
     statusMessage.set("已拦截远程插件入口");
@@ -92,6 +94,7 @@ export function openPlugin(
 
 export function closePlugin(isKill = false): void {
   const pluginId = activePlugin();
+  if (pluginId) invalidateDynamicFeatures(pluginId);
   if (isKill && pluginId) NativeSystem.sidecarStop(pluginId);
   notifyPluginOut({ isKill });
   launcherMode.set("launcher");

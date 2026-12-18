@@ -23,6 +23,7 @@ import { SearchBar } from "./src/ui/SearchBar";
 import { ResultList } from "./src/ui/ResultList";
 import { PluginPanel } from "./src/ui/PluginPanel";
 import { ListMode } from "./src/ui/ListMode";
+import { invalidateActiveWindow } from "./src/core/active_window";
 
 const SEARCH_BAR_HEIGHT = 60;
 const FOOTER_HEIGHT = 37;
@@ -105,6 +106,7 @@ function showLauncher(): void {
   const window = mainWindow();
   if (!window) return;
   clearWindowTimers();
+  invalidateActiveWindow();
   if (launcherMode() === "launcher") {
     query.set("");
     recentExpanded.set(false);

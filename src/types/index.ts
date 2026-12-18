@@ -33,22 +33,46 @@ export interface PluginManifest {
 
 export interface PluginFeature {
   code: string;
+  label?: string;
   type?: string;
   cmds: (string | PluginCommandOption)[];
   explain?: string;
   icon?: string;
+  platform?: string | string[];
+  mainHide?: boolean;
+  mainPush?: boolean;
+}
+
+export interface WindowMatch {
+  app?: string | string[];
+  class?: string | string[];
+  className?: string | string[];
+  title?: string;
 }
 
 export interface PluginCommandOption {
   label?: string;
   type?: string;
-  match?: string;
+  match?: string | WindowMatch;
   regex?: string;
   exclude?: string;
   extensions?: string[];
   fileType?: "file" | "directory";
   minLength?: number;
   maxLength?: number;
+}
+
+export interface ActiveWindowInfo {
+  app: string;
+  title: string;
+  bundleId?: string;
+  className?: string;
+  pid?: number;
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
+  isFullscreen?: boolean;
 }
 
 export interface InstalledPlugin {

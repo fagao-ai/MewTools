@@ -12,6 +12,10 @@ let runtimeInfo = {};
 try { runtimeInfo = JSON.parse(process.argv[4] || "{}"); } catch { runtimeInfo = {}; }
 const pluginId = runtimeInfo.pluginId || "";
 const storageCache = new Map(Object.entries(runtimeInfo.storage || {}));
+const featureCache = new Map();
+for (const feature of Array.isArray(runtimeInfo.features) ? runtimeInfo.features : []) {
+  if (feature && typeof feature.code === "string") featureCache.set(feature.code, feature);
+}
 
 const rawStdoutWrite = process.stdout.write.bind(process.stdout);
 process.stdout.write = function (chunk, encoding, callback) {
@@ -159,10 +163,82 @@ const hostMethods = {
   isWindows: () => runtimeInfo.os === "windows",
   isLinux: () => runtimeInfo.os === "linux",
   isDarkColors: () => runtimeInfo.dark === true,
+  getThemeInfo: () => ({
+    isDark: runtimeInfo.dark === true,
+    primaryColor: runtimeInfo.dark === true ? "#34d399" : "#059669",
+    customColor: null,
+    windowMaterial: "none",
+  }),
+  getNativeId: () => String(runtimeInfo.nativeId || ""),
+  getWindowType: () => String(runtimeInfo.windowType || "main"),
+  getUser: () => null,
+  isPurchasedUser: () => false,
+  fetchUserServerTemporaryToken: () => Promise.reject(new Error("Mewtools 未登录")),
+  getPathForFile: () => "",
   getPath: syncPath,
   getAppPath: () => runtimeInfo.appPath || "",
   getSystemInfo: () => runtimeInfo.systemInfo || {},
   getCopyedFiles: () => runtimeInfo.clipboardFiles || [],
+  getCursorScreenPoint: () => cloneValue(runtimeInfo.cursor || { x: 0, y: 0 }),
+  getAllDisplays: () => cloneValue(runtimeInfo.displays || []),
+  getPrimaryDisplay: () => {
+    const list = Array.isArray(runtimeInfo.displays) ? runtimeInfo.displays : [];
+    const primary = list.find((display) => display && display.primary) || list[0];
+    return primary ? cloneValue(primary) : null;
+  },
+  getDisplayNearestPoint: (point) => {
+    const list = Array.isArray(runtimeInfo.displays) ? runtimeInfo.displays : [];
+    const x = Number(point && point.x) || 0;
+    const y = Number(point && point.y) || 0;
+    let best = null;
+    let bestDistance = Infinity;
+    for (const display of list) {
+      const bounds = display && display.bounds;
+      if (!bounds) continue;
+      if (x >= bounds.x && x <= bounds.x + bounds.width && y >= bounds.y && y <= bounds.y + bounds.height) {
+        return cloneValue(display);
+      }
+      const dx = x - (bounds.x + bounds.width / 2);
+      const dy = y - (bounds.y + bounds.height / 2);
+      const distance = dx * dx + dy * dy;
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        best = display;
+      }
+    }
+    return best ? cloneValue(best) : null;
+  },
+  getDisplayMatching: (rect) => hostCall("getDisplayMatching", [rect]),
+  dipToScreenPoint: (point) => hostCall("dipToScreenPoint", [point]),
+  screenToDipPoint: (point) => hostCall("screenToDipPoint", [point]),
+  dipToScreenRect: (rect) => hostCall("dipToScreenRect", [rect]),
+  screenToDipRect: (rect) => hostCall("screenToDipRect", [rect]),
+  getFeatures: (codes) => {
+    const list = [...featureCache.values()].map(cloneValue);
+    return Array.isArray(codes) ? list.filter((feature) => codes.includes(feature.code)) : list;
+  },
+  setFeature(feature) {
+    if (
+      !feature ||
+      typeof feature !== "object" ||
+      typeof feature.code !== "string" ||
+      !feature.code.trim() ||
+      !Array.isArray(feature.cmds)
+    ) {
+      return { success: false, error: "Invalid feature structure" };
+    }
+    const normalized = cloneValue(feature);
+    normalized.code = String(normalized.code).trim();
+    featureCache.set(normalized.code, normalized);
+    void hostCall("setFeature", [normalized]);
+    return { success: true };
+  },
+  removeFeature(code) {
+    const key = String(code);
+    const existed = featureCache.delete(key);
+    if (existed) void hostCall("removeFeature", [key]);
+    return existed;
+  },
   onThemeChange: () => true,
   onPluginEnter(listener) {
     if (typeof listener !== "function") return;
@@ -177,6 +253,7 @@ const hostMethods = {
   copyText: (text) => hostCall("copyText", [String(text == null ? "" : text)]),
   copyImage: (image) => hostCall("copyImage", [image]),
   copyFiles: (paths) => hostCall("copyFiles", [paths]),
+  copyFile: (path) => hostCall("copyFiles", [Array.isArray(path) ? path : [path]]),
   showOpenDialog: (options) => hostCall("showOpenDialog", [options]),
   showSaveDialog: (options) => hostCall("showSaveDialog", [options]),
   selectFile: (options) => hostCall("selectFile", [options]),
@@ -184,9 +261,11 @@ const hostMethods = {
   selectFolder: (options) => hostCall("selectDirectory", [options]),
   screenCapture(callback) {
     return hostCall("screenCapture", []).then((result) => {
+      const image =
+        typeof result === "string" ? result : (result && (result.url || result.image)) || "";
       const resolved = restoreCallback(callback);
-      if (resolved) resolved(result);
-      return result;
+      if (resolved) resolved(image, result && result.bounds);
+      return image;
     });
   },
   screenColorPick(callback) {
@@ -200,6 +279,25 @@ const hostMethods = {
   shellOpenPath: (pathname) => hostCall("shellOpenPath", [pathname]),
   shellShowItemInFolder: (pathname) => hostCall("shellShowItemInFolder", [pathname]),
   shellTrashItem: (pathname) => hostCall("shellTrashItem", [pathname]),
+  hideMainWindowPasteText: (text) => {
+    void hostCall("hideMainWindowPasteText", [String(text == null ? "" : text)]);
+    return true;
+  },
+  hideMainWindowPasteImage: (image) => {
+    void hostCall("hideMainWindowPasteImage", [String(image == null ? "" : image)]);
+    return true;
+  },
+  hideMainWindowPasteFile: (file) => {
+    void hostCall("hideMainWindowPasteFile", [Array.isArray(file) ? file : [file]]);
+    return true;
+  },
+  hideMainWindowTypeString: (text) => {
+    void hostCall("hideMainWindowTypeString", [String(text == null ? "" : text)]);
+    return true;
+  },
+  readCurrentFolderPath: () => hostCall("readCurrentFolderPath", []),
+  readCurrentBrowserUrl: () => hostCall("readCurrentBrowserUrl", []),
+  redirect: (label, payload) => hostCall("redirect", [label, payload]),
   getFileIcon: (pathname) => hostCall("getFileIcon", [pathname]),
   showNotification: (body, options) => hostCall("showNotification", [body, options]),
   dbStorage: {
@@ -402,6 +500,12 @@ lineReader.on("line", async (line) => {
         if (request.args?.[0] && request.args[0].storage) {
           storageCache.clear();
           for (const [key, value] of Object.entries(request.args[0].storage)) storageCache.set(key, value);
+        }
+        if (request.args?.[0] && Array.isArray(request.args[0].features)) {
+          featureCache.clear();
+          for (const feature of request.args[0].features) {
+            if (feature && typeof feature.code === "string") featureCache.set(feature.code, feature);
+          }
         }
         result = serializeGlobals();
         break;

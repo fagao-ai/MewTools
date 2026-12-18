@@ -3,7 +3,6 @@ import type {
   ClipboardFile,
   InstalledPlugin,
   PluginCommandOption,
-  PluginFeature,
   SearchItem,
 } from "../types";
 import {
@@ -19,10 +18,15 @@ import { matchesSearch, normalizeSearchText, scoreSearchText } from "./pinyin";
 import { evaluateExpression } from "./calculator";
 import { RECENT_VISIBLE, recentItems, usageRevision, usageStats } from "./usage";
 import {
+  commandLabel,
+  commandType,
   matchesFilesCommand,
   matchesOverCommand,
   matchesRegexCommand,
+  matchesWindowCommand,
 } from "./command_match";
+import { activeWindowInfo } from "./active_window";
+import { featuresRevision, pluginFeatures } from "./dynamic_features";
 
 let cachedApps: SearchItem[] | null = null;
 
@@ -60,15 +64,6 @@ export function getApps(): SearchItem[] {
     cachedApps = [];
   }
   return cachedApps;
-}
-
-function asCommand(value: string | { label?: string }): string {
-  return typeof value === "string" ? value : value.label || "";
-}
-
-function commandType(feature: PluginFeature, command: string | PluginCommandOption): string {
-  if (typeof command === "string") return feature.type || "text";
-  return command.type || feature.type || "text";
 }
 
 function copyFiles(files: ClipboardFile[]): ClipboardFile[] {
@@ -114,13 +109,13 @@ function collectContextItems(
   const nameMatches = (label: string): boolean =>
     !normalized || matchesSearch(label, normalized) || matchesSearch(pluginTitle, normalized);
 
-  for (const feature of plugin.manifest.features || []) {
+  for (const feature of pluginFeatures(plugin)) {
     const commands = feature.cmds || [];
     commands.forEach((rawCommand, index) => {
       const type = commandType(feature, rawCommand);
       const option: PluginCommandOption =
         typeof rawCommand === "string" ? { label: rawCommand } : rawCommand;
-      const label = asCommand(rawCommand);
+      const label = commandLabel(rawCommand);
       const desc = feature.explain || pluginTitle;
       const name = label || desc;
       const id = `cmd:${plugin.id}:${feature.code}:${index}:${type}`;
@@ -175,6 +170,24 @@ function collectContextItems(
         return;
       }
 
+      if (type === "window") {
+        if (!trimmedQuery || !nameMatches(name)) return;
+        const windowInfo = activeWindowInfo();
+        if (!matchesWindowCommand(windowInfo, option)) return;
+        results.push({
+          id,
+          name,
+          desc: `窗口命令 · ${windowInfo?.app || pluginTitle}`,
+          type: "command",
+          pluginId: plugin.id,
+          cmd: feature.code,
+          cmdType: "window",
+          payload: windowInfo,
+          icon,
+        });
+        return;
+      }
+
       if (type === "over") {
         if (files.length > 0 || image) return;
         const queryMatched = trimmedQuery.length > 0 && matchesOverCommand(trimmedQuery, option);
@@ -221,6 +234,7 @@ function emptyQueryItems(): SearchItem[] {
 
 export function filterItems(query: string): SearchItem[] {
   usageRevision();
+  featuresRevision();
   const trimmedQuery = query.trim();
   const normalized = normalizeSearchText(trimmedQuery);
   if (!normalized) return emptyQueryItems();
@@ -257,10 +271,10 @@ export function filterItems(query: string): SearchItem[] {
       });
     }
 
-    for (const feature of plugin.manifest.features || []) {
+    for (const feature of pluginFeatures(plugin)) {
       for (const [index, rawCommand] of (feature.cmds || []).entries()) {
         if (commandType(feature, rawCommand) !== "text") continue;
-        const command = asCommand(rawCommand);
+        const command = commandLabel(rawCommand);
         const score = scoreSearchText(command, normalized);
         if (score === null) continue;
         let payload: unknown = "";

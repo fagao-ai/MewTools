@@ -1,8 +1,10 @@
 import { expect, test } from "nsh/test";
 import {
+  commandType,
   matchesFilesCommand,
   matchesOverCommand,
   matchesRegexCommand,
+  matchesWindowCommand,
 } from "./command_match";
 
 const files = [
@@ -36,4 +38,33 @@ test("regex commands support flags and length limits", () => {
   expect(matchesRegexCommand("12", { match: "/^\\d+$/", minLength: 3 })).toBe(false);
   expect(matchesRegexCommand("ABC", { match: "/^abc$/i" })).toBe(true);
   expect(matchesRegexCommand("abc", { match: "[" })).toBe(false);
+});
+
+test("window commands match app, class and title rules", () => {
+  const chrome = {
+    app: "Google Chrome",
+    title: "Example Domain - Google Chrome",
+    bundleId: "com.google.Chrome",
+    className: "Chrome_WidgetWin_1",
+  };
+  expect(matchesWindowCommand(chrome, { match: { app: ["Google Chrome"] } })).toBe(true);
+  expect(matchesWindowCommand(chrome, { match: { app: ["chrome"] } })).toBe(true);
+  expect(matchesWindowCommand({ ...chrome, app: "chrome" }, { match: { app: ["Google Chrome"] } })).toBe(
+    true,
+  );
+  expect(matchesWindowCommand(chrome, { match: { app: ["Safari"] } })).toBe(false);
+  expect(
+    matchesWindowCommand(chrome, {
+      match: { app: ["Google Chrome"], className: ["Chrome_WidgetWin_1"] },
+    }),
+  ).toBe(true);
+  expect(matchesWindowCommand(chrome, { match: { title: "Example Domain" } })).toBe(true);
+  expect(matchesWindowCommand(chrome, { match: { title: "/^Missing/" } })).toBe(false);
+  expect(matchesWindowCommand(null, { match: { app: ["Google Chrome"] } })).toBe(false);
+});
+
+test("command type resolves feature and command overrides", () => {
+  expect(commandType({ code: "a", cmds: [] }, "foo")).toBe("text");
+  expect(commandType({ code: "a", type: "over", cmds: [] }, "foo")).toBe("over");
+  expect(commandType({ code: "a", type: "over", cmds: [] }, { type: "regex" })).toBe("regex");
 });

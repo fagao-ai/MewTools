@@ -1,7 +1,9 @@
 import { System } from "mewtools-native";
 import { platform } from "os";
+import { displays } from "nsh/desktop";
 import { activePlugin, activePluginDir } from "./state";
 import { findPlugin, pluginPreload } from "./plugin_loader";
+import { getDynamicFeatures } from "./dynamic_features";
 
 const PATH_NAMES = [
   "home",
@@ -34,6 +36,7 @@ function preloadRuntimeInfo(pluginId: string): Record<string, unknown> {
   }
   const dataDir = paths.data || `${String(paths.home || "")}/.mewtools/data`;
   paths.pluginData = `${dataDir}/plugin-data/${pluginId}`;
+  if (paths.plugins) paths.module = `${paths.plugins}/${pluginId}`;
   let clipboardFiles: unknown[] = [];
   try {
     const parsed = JSON.parse(System.clipboardFiles()) as unknown;
@@ -55,12 +58,58 @@ function preloadRuntimeInfo(pluginId: string): Record<string, unknown> {
   } catch {
     storage = {};
   }
+  let cursor: unknown = { x: 0, y: 0 };
+  try {
+    cursor = JSON.parse(System.cursorPosition());
+  } catch {
+    cursor = { x: 0, y: 0 };
+  }
+  let displayList: unknown[] = [];
+  try {
+    displayList = displays().map((display) => ({
+      id: Number.parseInt(display.id, 16) & 0x7fffffff,
+      bounds: {
+        x: display.bounds.origin.x,
+        y: display.bounds.origin.y,
+        width: display.bounds.size.width,
+        height: display.bounds.size.height,
+      },
+      workArea: {
+        x: display.visibleBounds.origin.x,
+        y: display.visibleBounds.origin.y,
+        width: display.visibleBounds.size.width,
+        height: display.visibleBounds.size.height,
+      },
+      visibleBounds: {
+        x: display.visibleBounds.origin.x,
+        y: display.visibleBounds.origin.y,
+        width: display.visibleBounds.size.width,
+        height: display.visibleBounds.size.height,
+      },
+      workAreaSize: {
+        width: display.visibleBounds.size.width,
+        height: display.visibleBounds.size.height,
+      },
+      size: { width: display.bounds.size.width, height: display.bounds.size.height },
+      primary: display.primary,
+      name: display.name,
+      scaleFactor: display.scaleFactor,
+      refreshRate: display.refreshRate ?? null,
+    }));
+  } catch {
+    displayList = [];
+  }
   return {
     pluginId,
     version: String(systemInfo.appVersion || "0.1.0"),
     os: platform(),
     isDev: systemInfo.isDev === true,
     dark: false,
+    windowType: "main",
+    nativeId: System.nativeId(),
+    features: getDynamicFeatures(pluginId),
+    displays: displayList,
+    cursor,
     paths,
     appPath: System.appPath(),
     systemInfo,
