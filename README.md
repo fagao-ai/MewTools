@@ -73,6 +73,20 @@ nsh package --target windows
 nsh package --target linux
 ```
 
+## 发布
+
+仓库内置 `.github/workflows/release.yml`，推送 `v*` 标签会自动构建并创建 GitHub Release：
+
+```sh
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+- macOS：Universal（Apple Silicon + Intel）`.app` 压缩包，ad-hoc 签名
+- Windows：`.zip` 便携包；安装了 Inno Setup 时额外提供 `-setup.exe`
+- Linux：`.tar.gz` 包（x86_64）
+- 也支持在 GitHub Actions 页面手动运行 `Release` 工作流；填写 `tag` 会发布 Release，留空只构建工作流产物
+
 ## 目录
 
 - `App.tsx` — 入口

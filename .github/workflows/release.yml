@@ -1,0 +1,192 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.1.0). Leave empty to build artifacts only."
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NSH_VERSION: "0.10.1"
+  CARGO_TERM_COLOR: always
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: Build (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            target: macos
+            artifact: mewtools-macos
+          - os: windows-latest
+            target: windows
+            artifact: mewtools-windows
+          - os: ubuntu-24.04
+            target: linux
+            artifact: mewtools-linux
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup nsh
+        uses: native-shell/setup-nsh@v1
+        with:
+          version: ${{ env.NSH_VERSION }}
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential clang libclang-dev pkg-config \
+            libgtk-4-dev libwebkitgtk-6.0-dev \
+            libx11-dev libxkbcommon-dev libxkbcommon-x11-dev libxdo-dev
+
+      - name: Add macOS Rust targets
+        if: runner.os == 'macOS'
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+
+      - name: Install Inno Setup
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: choco install innosetup -y --no-progress
+
+      - name: Resolve version
+        id: version
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "push" ]; then
+            tag="${{ github.ref_name }}"
+          else
+            tag="${{ github.event.inputs.tag }}"
+          fi
+          version="${tag#v}"
+          if [ -z "$version" ]; then
+            version="$(node -p "require('./nsh.json').version")"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "build=${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+
+      - name: Package macOS
+        if: matrix.target == 'macos'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          BUILD: ${{ steps.version.outputs.build }}
+        run: |
+          set -euo pipefail
+          nsh package --target macos --arch universal --sign - \
+            --app-version "$VERSION" --build "$BUILD" -o dist/pkg
+          mkdir -p dist/release
+          ditto -c -k --sequesterRsrc --keepParent \
+            "dist/pkg/Mewtools.app" \
+            "dist/release/Mewtools-${VERSION}-macos-universal.zip"
+
+      - name: Package Windows
+        if: matrix.target == 'windows'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          BUILD: ${{ steps.version.outputs.build }}
+        run: |
+          set -euo pipefail
+          arch="$(uname -m)"
+          case "$arch" in
+            x86_64|amd64) arch="x86_64" ;;
+            arm64|aarch64) arch="arm64" ;;
+          esac
+          nsh package --target windows --app-version "$VERSION" --build "$BUILD" -o dist/pkg
+          mkdir -p dist/release
+          cp "dist/pkg/Mewtools.zip" "dist/release/Mewtools-${VERSION}-windows-${arch}.zip"
+          if [ -f "dist/pkg/Mewtools-setup.exe" ]; then
+            cp "dist/pkg/Mewtools-setup.exe" \
+              "dist/release/Mewtools-${VERSION}-windows-${arch}-setup.exe"
+          fi
+
+      - name: Package Linux
+        if: matrix.target == 'linux'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          BUILD: ${{ steps.version.outputs.build }}
+        run: |
+          set -euo pipefail
+          arch="$(uname -m)"
+          case "$arch" in
+            x86_64|amd64) arch="x86_64" ;;
+            arm64|aarch64) arch="arm64" ;;
+          esac
+          nsh package --target linux --app-version "$VERSION" --build "$BUILD" -o dist/pkg
+          mkdir -p dist/release
+          cp "dist/pkg/Mewtools.tar.gz" "dist/release/Mewtools-${VERSION}-linux-${arch}.tar.gz"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: dist/release/*
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    if: github.event_name == 'push' || github.event.inputs.tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: mewtools-*
+          merge-multiple: true
+
+      - name: Create or update release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.tag }}
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          ls -la dist
+          (cd dist && sha256sum Mewtools-* > SHA256SUMS.txt)
+          cat > release-notes.md <<'EOF'
+          ## 下载安装
+
+          - **macOS（Universal，Apple Silicon + Intel）**：解压 `Mewtools-*-macos-universal.zip`，把 `Mewtools.app` 拖入「应用程序」。当前为 ad-hoc 签名，首次打开如被 Gatekeeper 拦截，请右键 → 打开，或执行 `xattr -dr com.apple.quarantine /Applications/Mewtools.app`。
+          - **Windows（x86_64）**：解压 `Mewtools-*-windows-x86_64.zip` 运行 `Mewtools.exe`；如果发布中包含 `*-setup.exe`，可直接运行安装程序。
+          - **Linux（x86_64）**：解压 `Mewtools-*-linux-x86_64.tar.gz` 后运行 `Mewtools/Mewtools`。需要 GTK 4.14+、WebKitGTK 6.0 与 libxdo（Ubuntu 24.04：`sudo apt install libgtk-4-1 libwebkitgtk-6.0-4 libxdo3`）。
+
+          使用 nsh 0.10.1 构建，文件校验值见 `SHA256SUMS.txt`。
+          EOF
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* \
+              --title "Mewtools $TAG" \
+              --notes-file release-notes.md \
+              --target "$TARGET_SHA"
+          fi
