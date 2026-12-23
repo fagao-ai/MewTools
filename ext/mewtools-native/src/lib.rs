@@ -7,6 +7,7 @@ mod crypto_store;
 mod device_id;
 mod dialogs;
 mod document_store;
+mod market;
 mod plugin_features;
 mod plugin_server;
 mod plugins;
@@ -21,6 +22,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 static PLUGIN_ROOT: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+fn current_plugin_root() -> Option<PathBuf> {
+    PLUGIN_ROOT.lock().ok().and_then(|root| root.clone())
+}
 
 fn parse_ignored(raw: &str) -> HashSet<String> {
     serde_json::from_str::<Vec<String>>(raw)
@@ -71,6 +76,65 @@ impl System {
     pub fn remove_plugin(plugin_id: String) -> bool {
         let root = PLUGIN_ROOT.lock().ok().and_then(|value| value.clone());
         root.is_some_and(|root| plugins::remove_plugin(&root, &plugin_id))
+    }
+
+    /// Appends one base64-encoded plugin download chunk.
+    pub fn plugin_download_write(task_id: String, chunk_base64: String, first: bool) -> bool {
+        use base64::{Engine as _, engine::general_purpose::STANDARD};
+        let Some(root) = current_plugin_root() else {
+            return false;
+        };
+        let Ok(bytes) = STANDARD.decode(chunk_base64) else {
+            return false;
+        };
+        market::download_write(&root, &task_id, &bytes, first).is_ok()
+    }
+
+    /// Removes one temporary plugin download.
+    pub fn plugin_download_remove(task_id: String) -> bool {
+        current_plugin_root()
+            .is_some_and(|root| market::download_remove(&root, &task_id).is_ok())
+    }
+
+    /// Installs a downloaded plugin archive and returns its metadata as JSON.
+    pub async fn plugin_download_install(task_id: String) -> String {
+        let Some(root) = current_plugin_root() else {
+            return serde_json::json!({ "ok": false, "error": "插件目录尚未初始化" }).to_string();
+        };
+        match nsh_core::element::blocking(move || market::install_download(&root, &task_id)).await {
+            Ok(Ok(plugin)) => serde_json::json!({
+                "ok": true,
+                "id": plugin.id,
+                "name": plugin.name,
+                "title": plugin.title,
+                "version": plugin.version,
+                "dir": plugin.dir,
+            })
+            .to_string(),
+            Ok(Err(error)) => serde_json::json!({ "ok": false, "error": error }).to_string(),
+            Err(error) => serde_json::json!({ "ok": false, "error": error.to_string() }).to_string(),
+        }
+    }
+
+    /// Installs a local ZIP, ZPX or ASAR plugin package and returns its metadata as JSON.
+    pub async fn install_plugin_archive(path: String) -> String {
+        let Some(root) = current_plugin_root() else {
+            return serde_json::json!({ "ok": false, "error": "插件目录尚未初始化" }).to_string();
+        };
+        let archive = PathBuf::from(path);
+        match nsh_core::element::blocking(move || market::install_archive(&root, &archive)).await {
+            Ok(Ok(plugin)) => serde_json::json!({
+                "ok": true,
+                "id": plugin.id,
+                "name": plugin.name,
+                "title": plugin.title,
+                "version": plugin.version,
+                "dir": plugin.dir,
+            })
+            .to_string(),
+            Ok(Err(error)) => serde_json::json!({ "ok": false, "error": error }).to_string(),
+            Err(error) => serde_json::json!({ "ok": false, "error": error.to_string() }).to_string(),
+        }
     }
 
     /// Whether a plugin can be restored by re-importing bundled or ZTools archives.

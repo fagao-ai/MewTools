@@ -23,13 +23,17 @@ nsh run --target linux
 
 ## 设置与插件管理
 
+- 设置窗口采用 ZTools 风格左侧导航（通用设置 / 快捷指令 / 已安装插件 / 插件市场 / 关于），右侧为可滚动内容区
 - 启动器右上角提供「插件管理」按钮和设置图标，点击即可直接进入对应页面
-- 也可从托盘菜单「插件管理… / 设置…」或启动器搜索「插件管理」「设置 / settings」进入
+- 也可从托盘菜单「插件管理… / 插件市场… / 设置…」或启动器搜索「插件管理」「插件市场」「设置 / settings」进入
 - 外观设置：跟随系统 / 浅色 / 深色主题，以及翠绿、天蓝、紫罗兰、暖橙、朱红、樱花粉 6 种主题色，修改后立即生效
 - 自定义启动器快捷键（默认 `Alt+Space`）与超级面板快捷键（默认 `Alt+Shift+Space`），注册失败或互相冲突时会提示并保留原快捷键
 - 在「快捷指令」页为任意插件指令绑定全局快捷键，触发时直接进入插件
 - 开机启动开关、应用数据目录入口
-- 插件启用/禁用、清理插件数据、打开插件目录、卸载插件、恢复可自动导入的已移除插件
+- 「已安装插件」参考 ZTools：全部 / 运行中 / 更新分组、搜索、卡片列表、插件详情与指令列表，支持启用/禁用、局部更新、批量更新、清理数据、打开目录、卸载和导入本地 `.zpx / .zip / .asar` 插件包
+- 「插件市场」对接 ZTools 插件市场：Banner、插件分类、排行榜、最新发布、探索发现、两列插件卡片、搜索、分类下钻、插件详情，以及安装 / 取消下载 / 覆盖更新 / 打开 / 卸载
+- 市场安装优先使用 `.zpx`（Brotli/Gzip 压缩 ASAR），回退 `.zip`；覆盖更新会保留插件数据，平台不兼容的插件会标记为不可安装
+- 市场数据缓存在本机，离线时自动降级显示上次缓存，并可在页面内刷新
 
 ## 快捷指令
 
@@ -90,7 +94,7 @@ git push origin v0.1.0
 ## 目录
 
 - `App.tsx` — 入口
-- `src/ui/` — 组件（SearchBar、ResultList、PluginPanel、SuperPanel、CommandShortcutsTab）
+- `src/ui/` — 组件（SearchBar、ResultList、PluginPanel、SuperPanel、CommandShortcutsTab、InstalledPluginsTab、PluginMarketTab）
 - `src/core/` — 状态、搜索、插件加载、桥接
 - `ext/mewtools-native/` — Rust 原生模块
 - `plugins/` — 示例插件

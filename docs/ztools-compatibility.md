@@ -10,6 +10,16 @@ Mewtools 在 WebView 注入 `window.mewtools`，并同时挂载可扩展别名 `
 - 优先使用 `plugin.json` 的 `title` 作为展示名，`name` 作为插件 ID
 - 也可直接把 `.asar` 放进 `~/.mewtools/plugins/`，下次启动自动解包
 
+## ZTools 插件市场
+
+- 设置窗口提供 ZTools 风格的「已安装插件」和「插件市场」两个页面；启动器搜索「插件市场」与托盘菜单也可直达
+- 市场接口对接 `https://z-tools.top/api/market`：聚合插件列表、Banner、分类、最新发布、排行榜和推荐插件
+- 支持市场首页、分类下钻、搜索结果、两列插件卡片和插件详情页，按当前平台（macOS / Windows / Linux）过滤不兼容插件
+- 安装时通过 `/plugins/download` 获取下载地址，优先下载 `.zpx`（Brotli/Gzip 压缩 ASAR），失败时回退 `.zip`；同时支持导入本地 `.zpx / .zip / .asar` 包
+- `.zpx` 解压后复用 ASAR 解包器；`.zip` 解包会校验路径穿越、符号链接和体积上限
+- 安装与升级写入 `~/.mewtools/plugins/<id>/`，同名插件采用备份替换并保留插件数据；版本比较支持语义化数字段与预发布后缀
+- 市场目录缓存到 `redb`，离线时降级使用缓存；已安装插件页会据此显示可更新数量、单插件更新和全部更新
+
 ## 已实现 API
 
 ### 生命周期与输入

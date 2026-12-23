@@ -24,6 +24,9 @@
       "hosts": ["127.0.0.1"],
       "input": true
     },
+    "network": {
+      "hosts": ["z-tools.top", "*.z-tools.top", "zosen.link", "*.zosen.link"]
+    },
     "openUrl": true,
     "fs": {
       "read": ["${homeDir}/.mewtools", "${dataDir}"],

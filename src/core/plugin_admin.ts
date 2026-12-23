@@ -1,10 +1,16 @@
 import { System } from "mewtools-native";
-import { activePlugin } from "./state";
-import { closePlugin } from "./actions";
-import { dataDirectory, findPlugin, loadPlugins } from "./plugin_loader";
+import { Window } from "nsh/desktop";
+import { activePlugin, mainWindow } from "./state";
+import { closePlugin, openPlugin } from "./actions";
+import {
+  dataDirectory,
+  findPlugin,
+  loadPlugins,
+  pluginsDirectory,
+} from "./plugin_loader";
 import { invalidateDynamicFeatures } from "./dynamic_features";
 import { removePluginUsage } from "./usage";
-import { settings, updateSettings } from "./settings";
+import { isPluginEnabled, settings, updateSettings } from "./settings";
 
 export function setPluginEnabled(pluginId: string, enabled: boolean): void {
   const disabled = new Set(settings().disabledPlugins);
@@ -54,6 +60,26 @@ export async function reloadPlugins(): Promise<void> {
 export function openPluginDirectory(pluginId: string): void {
   const plugin = findPlugin(pluginId);
   if (plugin) System.openPath(plugin.dir);
+}
+
+export function openPluginsRootDirectory(): void {
+  System.openPath(pluginsDirectory());
+}
+
+export function launchPlugin(pluginId: string): { ok: boolean; error?: string } {
+  const plugin = findPlugin(pluginId);
+  if (!plugin) return { ok: false, error: "插件不存在" };
+  if (!isPluginEnabled(pluginId)) return { ok: false, error: "插件已禁用，请先启用" };
+  Window.get("settings")?.hide();
+  openPlugin(pluginId);
+  mainWindow()?.show();
+  mainWindow()?.focus();
+  return { ok: true };
+}
+
+export function stopPlugin(pluginId: string): void {
+  if (activePlugin() === pluginId) closePlugin(true);
+  else System.sidecarStop(pluginId);
 }
 
 export function openDataDirectory(): void {

@@ -1,15 +1,14 @@
-import { effect, Image, Scroll, signal, Text, View } from "nsh";
-import { AlertDialog, Button, Input } from "nsh/base";
+import { effect, Scroll, signal, Text, View } from "nsh";
+import { Button, Input } from "nsh/base";
 import { System } from "mewtools-native";
 import { platform } from "os";
-import type { AccentColor, AppTheme, InstalledPlugin } from "../types";
+import type { AccentColor, AppTheme } from "../types";
 import {
   ACCENT_ORDER,
   ACCENT_PALETTES,
   accentSwatch,
   colors,
 } from "../core/theme";
-import { plugins } from "../core/state";
 import {
   applyLauncherHotkey,
   applySuperPanelHotkey,
@@ -23,17 +22,15 @@ import {
   updateSettings,
 } from "../core/settings";
 import {
-  clearPluginData,
   openDataDirectory,
-  openPluginDirectory,
-  reloadPlugins,
-  restoreUninstalledPlugins,
-  setPluginEnabled,
-  uninstallPlugin,
 } from "../core/plugin_admin";
-import { isPluginEnabled } from "../core/settings";
-import { pluginIcon, pluginName } from "../core/plugin_loader";
 import { CommandShortcutsTab } from "./CommandShortcutsTab";
+import { InstalledPluginsTab } from "./InstalledPluginsTab";
+import { PluginMarketTab } from "./PluginMarketTab";
+import {
+  openInstalledPluginsRoot,
+  openMarketRoot,
+} from "./plugin_ui_state";
 import { Card, PillButton, SectionTitle } from "./SettingsUi";
 import { settingsTab as activeTab } from "../core/settings_window";
 
@@ -42,8 +39,6 @@ const hotkeyMessage = signal("");
 const superPanelHotkeyDraft = signal(DEFAULT_SUPER_PANEL_HOTKEY);
 const superPanelHotkeyMessage = signal("");
 const startupMessage = signal("");
-const pluginMessage = signal("");
-const busyPlugin = signal("");
 let initialized = false;
 
 function appInfo(): { appVersion?: string; platform?: string; arch?: string } {
@@ -60,10 +55,63 @@ function appInfo(): { appVersion?: string; platform?: string; arch?: string } {
 
 function displayPlatform(): string {
   const value = platform();
-  if (value === "darwin") return "macOS";
-  if (value === "win32") return "Windows";
+  if (value === "darwin" || value === "macos") return "macOS";
+  if (value === "win32" || value === "windows") return "Windows";
   if (value === "linux") return "Linux";
   return value;
+}
+
+function SettingsTabButton(props: {
+  label: string;
+  glyph: string;
+  selected: boolean;
+  onPress: () => void;
+  testID?: string;
+}) {
+  return (
+    <Button
+      testID={props.testID}
+      selected={props.selected}
+      onPress={props.onPress}
+      style={{
+        width: "100%",
+        paddingHorizontal: 10,
+        paddingVertical: 8,
+        borderRadius: 9,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 9,
+        backgroundColor: props.selected ? colors.primarySoft() : "transparent",
+        borderWidth: 1,
+        borderColor: props.selected ? colors.activeBorder() : "transparent",
+      }}
+      hoverStyle={{
+        backgroundColor: props.selected ? colors.primarySoft() : colors.controlHover(),
+      }}
+    >
+      <Text
+        style={{
+          width: 18,
+          fontSize: 14,
+          fontWeight: "600",
+          textAlign: "center",
+          color: props.selected ? colors.primaryText() : colors.muted(),
+        }}
+      >
+        {props.glyph}
+      </Text>
+      <Text
+        style={{
+          flex: 1,
+          fontSize: 13,
+          fontWeight: props.selected ? "700" : "500",
+          color: props.selected ? colors.primaryText() : colors.secondary(),
+        }}
+      >
+        {props.label}
+      </Text>
+    </Button>
+  );
 }
 
 function Toggle(props: { value: () => boolean; onPress: () => void; disabled?: boolean }) {
@@ -349,205 +397,6 @@ function GeneralTab() {
   );
 }
 
-function PluginRow(props: { plugin: () => InstalledPlugin }) {
-  const plugin = () => props.plugin();
-  const enabled = () => isPluginEnabled(plugin().id);
-  const busy = () => busyPlugin() === plugin().id;
-  const icon = () => pluginIcon(plugin());
-
-  const onToggle = () => {
-    const target = plugin();
-    const next = !enabled();
-    setPluginEnabled(target.id, next);
-    pluginMessage.set(`${next ? "已启用" : "已禁用"}「${pluginName(target)}」`);
-  };
-
-  const onClear = () => {
-    const target = plugin();
-    const name = pluginName(target);
-    void AlertDialog.show({
-      title: "清理插件数据",
-      description: `将清除「${name}」的插件数据、缓存和本地设置，且无法恢复。`,
-      actions: [
-        { id: "cancel", label: "取消", role: "cancel" },
-        { id: "confirm", label: "清理", role: "destructive" },
-      ],
-      closeOnEscape: true,
-    }).then((result) => {
-      if (result.action !== "confirm") return;
-      busyPlugin.set(target.id);
-      clearPluginData(target.id);
-      busyPlugin.set("");
-      pluginMessage.set(`已清理「${name}」的数据`);
-    });
-  };
-
-  const onUninstall = () => {
-    const target = plugin();
-    const name = pluginName(target);
-    void AlertDialog.show({
-      title: "卸载插件",
-      description: `将从本机移除「${name}」，并清理它的本地数据。`,
-      actions: [
-        { id: "cancel", label: "取消", role: "cancel" },
-        { id: "confirm", label: "卸载", role: "destructive" },
-      ],
-      closeOnEscape: true,
-    }).then((result) => {
-      if (result.action !== "confirm") return;
-      busyPlugin.set(target.id);
-      void uninstallPlugin(target.id).then(() => {
-        busyPlugin.set("");
-        pluginMessage.set(`已卸载「${name}」`);
-      });
-    });
-  };
-
-  return (
-    <View
-      style={{
-        padding: 12,
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 12,
-        borderRadius: 10,
-        backgroundColor: colors.pluginBg(),
-        borderWidth: 1,
-        borderColor: colors.controlBorder(),
-        opacity: enabled() ? 1 : 0.72,
-      }}
-    >
-      <View
-        style={{
-          width: 38,
-          height: 38,
-          borderRadius: 10,
-          alignItems: "center",
-          justifyContent: "center",
-          backgroundColor: colors.controlBg(),
-          borderWidth: 1,
-          borderColor: colors.avatarBorder(),
-          overflow: "hidden",
-        }}
-      >
-        <If
-          when={icon()}
-          else={
-            <Text style={{ fontSize: 15, fontWeight: "600", color: colors.primaryText() }}>
-              {(pluginName(plugin()) || "?")[0]}
-            </Text>
-          }
-        >
-          {(source) => <Image src={source()} style={{ width: 30, height: 30, borderRadius: 7 }} />}
-        </If>
-      </View>
-      <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
-          <Text style={{ fontSize: 13, fontWeight: "600", color: colors.fg() }}>
-            {pluginName(plugin())}
-          </Text>
-          <View
-            style={{
-              paddingHorizontal: 6,
-              paddingVertical: 2,
-              borderRadius: 999,
-              backgroundColor: enabled() ? colors.primarySoft() : colors.badgeBg(),
-              borderWidth: 1,
-              borderColor: enabled() ? colors.activeBorder() : colors.controlBorder(),
-            }}
-          >
-            <Text
-              style={{
-                fontSize: 9,
-                fontWeight: "600",
-                color: enabled() ? colors.primaryText() : colors.muted(),
-              }}
-            >
-              {enabled() ? "已启用" : "已禁用"}
-            </Text>
-          </View>
-        </View>
-        <Text style={{ fontSize: 11, color: colors.secondary(), numberOfLines: 1, textOverflow: "ellipsis" }}>
-          {plugin().manifest.description || plugin().id}
-        </Text>
-        <Text style={{ fontSize: 10, color: colors.muted() }}>
-          {plugin().id} · v{plugin().manifest.version || "1.0.0"}
-        </Text>
-      </View>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-        <PillButton
-          label={enabled() ? "禁用" : "启用"}
-          tone={enabled() ? "default" : "primary"}
-          onPress={onToggle}
-          disabled={busy()}
-        />
-        <PillButton label="清数据" onPress={onClear} disabled={busy()} />
-        <PillButton label="目录" onPress={() => openPluginDirectory(plugin().id)} disabled={busy()} />
-        <PillButton label="卸载" tone="danger" onPress={onUninstall} disabled={busy()} />
-      </View>
-    </View>
-  );
-}
-
-function PluginsTab() {
-  const removedCount = () => settings().uninstalledPlugins.length;
-  return (
-    <View style={{ gap: 12 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-        <View style={{ gap: 2 }}>
-          <Text style={{ fontSize: 14, fontWeight: "600", color: colors.fg() }}>
-            已安装插件（{plugins().length}）
-          </Text>
-          <Text style={{ fontSize: 11, color: colors.secondary() }}>
-            禁用后不会出现在启动器搜索结果中。
-          </Text>
-        </View>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-          <If when={removedCount() > 0}>
-            <PillButton
-              label={`恢复自动导入 (${removedCount()})`}
-              onPress={() => {
-                void restoreUninstalledPlugins().then(() => pluginMessage.set("已恢复自动导入的插件"));
-              }}
-            />
-          </If>
-          <PillButton
-            label="重新扫描"
-            onPress={() => {
-              void reloadPlugins().then(() => pluginMessage.set("插件列表已刷新"));
-            }}
-          />
-        </View>
-      </View>
-      <If when={pluginMessage()}>
-        <Text style={{ fontSize: 11, color: colors.secondary() }}>{pluginMessage()}</Text>
-      </If>
-      <If when={plugins().length === 0}>
-        <View
-          style={{
-            padding: 24,
-            alignItems: "center",
-            borderRadius: 12,
-            backgroundColor: colors.controlBg(),
-            borderWidth: 1,
-            borderColor: colors.controlBorder(),
-          }}
-        >
-          <Text style={{ fontSize: 13, fontWeight: "500", color: colors.fg() }}>没有已安装的插件</Text>
-          <Text style={{ fontSize: 11, color: colors.muted() }}>
-            将 ZTools 插件包放入 ~/.ztools/plugins 或 ~/.mewtools/plugins 后重新扫描。
-          </Text>
-        </View>
-      </If>
-      <View style={{ gap: 8 }}>
-        <Each of={plugins()} key={(plugin) => plugin.id}>
-          {(plugin) => <PluginRow plugin={plugin} />}
-        </Each>
-      </View>
-    </View>
-  );
-}
-
 function AboutTab() {
   const info = appInfo();
   return (
@@ -587,7 +436,7 @@ function AboutTab() {
       <Card>
         <SectionTitle title="ZTools 兼容" />
         <Text style={{ fontSize: 12, color: colors.secondary() }}>
-          支持 ZTools .asar 导入、preload Sidecar、动态 Feature、窗口命令、超级面板、快捷指令全局快捷键、子窗口与父子 IPC、db / dbStorage / dbCryptoStorage、剪贴板与文件对话框等常用能力。
+          支持 ZTools 插件市场安装与更新、.zpx / .zip / .asar 导入、preload Sidecar、动态 Feature、窗口命令、超级面板、快捷指令全局快捷键、子窗口与父子 IPC、db / dbStorage / dbCryptoStorage、剪贴板与文件对话框等常用能力。
         </Text>
         <Text style={{ fontSize: 11, color: colors.muted() }}>
           当前未覆盖：zbrowser、runFFmpeg、AI 模型调用、startDrag、中键长按触发超级面板等。
@@ -606,52 +455,126 @@ export function SettingsWindow() {
     void refreshLaunchAtLogin();
   });
 
+  const info = appInfo();
+
   return (
-    <View style={{ flex: 1, backgroundColor: colors.pluginBg() }}>
+    <View
+      style={{
+        flex: 1,
+        flexDirection: "row",
+        backgroundColor: colors.pluginBg(),
+      }}
+    >
       <View
         style={{
-          paddingHorizontal: 22,
-          paddingTop: 18,
-          paddingBottom: 14,
-          borderBottomWidth: 1,
-          borderBottomColor: colors.divider(),
-          gap: 10,
+          width: 204,
+          paddingTop: 16,
+          paddingBottom: 12,
+          backgroundColor: colors.sidebarBg(),
+          borderRightWidth: 1,
+          borderRightColor: colors.divider(),
         }}
       >
-        <View style={{ gap: 3 }}>
-          <Text style={{ fontSize: 20, fontWeight: "700", color: colors.fg(), letterSpacing: -0.3 }}>
-            Mewtools 设置
-          </Text>
-          <Text style={{ fontSize: 12, color: colors.secondary() }}>
-            快捷键、快捷指令、插件管理与启动设置
-          </Text>
+        <View
+          style={{
+            paddingHorizontal: 16,
+            paddingBottom: 14,
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 10,
+          }}
+        >
+          <View
+            style={{
+              width: 34,
+              height: 34,
+              borderRadius: 10,
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: colors.primarySoft(),
+              borderWidth: 1,
+              borderColor: colors.activeBorder(),
+            }}
+          >
+            <Text style={{ fontSize: 16, fontWeight: "800", color: colors.primaryText() }}>
+              M
+            </Text>
+          </View>
+          <View style={{ gap: 1 }}>
+            <Text style={{ fontSize: 15, fontWeight: "700", color: colors.fg() }}>
+              设置
+            </Text>
+            <Text style={{ fontSize: 10, color: colors.muted() }}>Mewtools</Text>
+          </View>
         </View>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-          <PillButton
-            label="通用"
+
+        <View
+          style={{
+            paddingHorizontal: 10,
+            gap: 4,
+          }}
+        >
+          <SettingsTabButton
+            testID="settings-tab-general"
+            glyph="⚙︎"
+            label="通用设置"
             selected={activeTab() === "general"}
             onPress={() => activeTab.set("general")}
           />
-          <PillButton
+          <SettingsTabButton
+            testID="settings-tab-shortcuts"
+            glyph="⌘"
             label="快捷指令"
             selected={activeTab() === "shortcuts"}
             onPress={() => activeTab.set("shortcuts")}
           />
-          <PillButton
-            label={`插件 (${plugins().length})`}
+          <SettingsTabButton
+            testID="settings-tab-plugins"
+            glyph="▦"
+            label="已安装插件"
             selected={activeTab() === "plugins"}
-            onPress={() => activeTab.set("plugins")}
+            onPress={openInstalledPluginsRoot}
           />
-          <PillButton
+          <SettingsTabButton
+            testID="settings-tab-market"
+            glyph="◈"
+            label="插件市场"
+            selected={activeTab() === "market"}
+            onPress={openMarketRoot}
+          />
+          <SettingsTabButton
+            testID="settings-tab-about"
+            glyph="ⓘ"
             label="关于"
             selected={activeTab() === "about"}
             onPress={() => activeTab.set("about")}
           />
         </View>
+
+        <View style={{ marginTop: "auto", paddingHorizontal: 10 }}>
+          <View
+            style={{
+              paddingHorizontal: 11,
+              paddingVertical: 9,
+              gap: 2,
+              borderRadius: 9,
+              backgroundColor: colors.controlBg(),
+              borderWidth: 1,
+              borderColor: colors.controlBorder(),
+            }}
+          >
+            <Text style={{ fontSize: 11, fontWeight: "600", color: colors.secondary() }}>
+              Mewtools {info.appVersion || "0.1.0"}
+            </Text>
+            <Text style={{ fontSize: 10, color: colors.muted() }}>
+              本地插件与设置
+            </Text>
+          </View>
+        </View>
       </View>
       <Scroll
         style={{ flex: 1 }}
-        contentStyle={{ padding: 20, paddingBottom: 28 }}
+        contentStyle={{ padding: 22, paddingBottom: 28 }}
       >
         <If when={activeTab() === "general"}>
           <GeneralTab />
@@ -660,7 +583,10 @@ export function SettingsWindow() {
           <CommandShortcutsTab />
         </If>
         <If when={activeTab() === "plugins"}>
-          <PluginsTab />
+          <InstalledPluginsTab />
+        </If>
+        <If when={activeTab() === "market"}>
+          <PluginMarketTab />
         </If>
         <If when={activeTab() === "about"}>
           <AboutTab />

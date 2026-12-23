@@ -104,4 +104,28 @@ export const colors = {
   },
   avatarBorder: () => (isDark() ? "rgba(255,255,255,0.1)" : "rgba(24,24,27,0.08)"),
   warning: () => (isDark() ? "#fbbf24" : "#d97706"),
+  warningSoft: () =>
+    isDark() ? "rgba(251, 191, 36, 0.14)" : "rgba(217, 119, 6, 0.1)",
+  warningBorder: () =>
+    isDark() ? "rgba(251, 191, 36, 0.35)" : "rgba(217, 119, 6, 0.28)",
+  success: () => (isDark() ? "#34d399" : "#059669"),
+  successSoft: () =>
+    isDark() ? "rgba(52, 211, 153, 0.14)" : "rgba(5, 150, 105, 0.1)",
+  successBorder: () =>
+    isDark() ? "rgba(52, 211, 153, 0.35)" : "rgba(5, 150, 105, 0.28)",
+  danger: () => (isDark() ? "#f87171" : "#dc2626"),
+  dangerSoft: () =>
+    isDark() ? "rgba(248, 113, 113, 0.14)" : "rgba(220, 38, 38, 0.09)",
+  dangerBorder: () =>
+    isDark() ? "rgba(248, 113, 113, 0.35)" : "rgba(220, 38, 38, 0.28)",
+  cardShadow: () =>
+    isDark()
+      ? "0 1px 2px rgba(0, 0, 0, 0.28)"
+      : "0 1px 3px rgba(24, 24, 27, 0.07)",
+  sidebarBg: () => (isDark() ? "#18191d" : "#f6f6f7"),
+  popoverBg: () => (isDark() ? "#25262b" : "#ffffff"),
+  popoverShadow: () =>
+    isDark()
+      ? "0 10px 28px rgba(0, 0, 0, 0.45)"
+      : "0 10px 28px rgba(24, 24, 27, 0.16)",
 };

@@ -201,7 +201,7 @@ pub fn extract_to(archive_path: &Path, dest: &Path) -> Result<(), String> {
     )
 }
 
-fn sanitize_id(raw: &str) -> String {
+pub(crate) fn sanitize_id(raw: &str) -> String {
     let mut output = String::new();
     let mut pending_dash = false;
     for character in raw.trim().chars() {

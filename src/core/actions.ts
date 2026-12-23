@@ -36,7 +36,9 @@ export function executeItem(index: number): void {
   if (!item) return;
   if (item.type === "setting") {
     mainWindow()?.hide();
-    openSettingsWindow(item.value === "plugins" ? "plugins" : "general");
+    openSettingsWindow(
+      item.value === "plugins" ? "plugins" : item.value === "market" ? "market" : "general",
+    );
     return;
   }
   if (item.type === "mainpush" && item.mainPush && item.pluginId) {

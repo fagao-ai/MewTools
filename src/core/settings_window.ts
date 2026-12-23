@@ -2,7 +2,7 @@ import { signal } from "nsh";
 import { Window, type WindowRef } from "nsh/desktop";
 import { mainWindow } from "./state";
 
-export type SettingsTab = "general" | "shortcuts" | "plugins" | "about";
+export type SettingsTab = "general" | "shortcuts" | "plugins" | "market" | "about";
 
 export const settingsTab = signal<SettingsTab>("general");
 

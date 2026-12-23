@@ -15,11 +15,15 @@ export function initDataDirectory(): void {
   DocumentStore.init(dataDirectory());
 }
 
+export function pluginsDirectory(): string {
+  return `${homedir()}/.mewtools/plugins`;
+}
+
 export async function loadPlugins(): Promise<void> {
   initDataDirectory();
   loadSettings();
   iconCache.clear();
-  const root = `${homedir()}/.mewtools/plugins`;
+  const root = pluginsDirectory();
   const ignored = JSON.stringify(settings().uninstalledPlugins);
   System.setPluginRoot(root);
   System.installBundledPlugins(root, ignored);

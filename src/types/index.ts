@@ -52,6 +52,8 @@ export interface PluginManifest {
   name?: string;
   version?: string;
   description?: string;
+  author?: string;
+  homepage?: string;
   main?: string;
   preload?: string;
   logo?: string;
@@ -106,6 +108,94 @@ export interface InstalledPlugin {
   id: string;
   dir: string;
   manifest: PluginManifest;
+}
+
+export interface MarketPlugin {
+  name: string;
+  title: string;
+  description: string;
+  version: string;
+  logo: string;
+  author: string;
+  homepage: string;
+  size: number;
+  categoryId: number | null;
+  categoryTitle: string;
+  downloadCount: number;
+  updatedAt: number;
+  publishedAt: number;
+  sourceType: "open_source" | "closed_source" | "";
+  sourceLabel: string;
+  platform?: string[];
+}
+
+export interface MarketBanner {
+  id: string;
+  title: string;
+  imageUrl: string;
+  linkUrl: string;
+}
+
+export interface MarketCategory {
+  key: string;
+  title: string;
+  description: string;
+  icon: string;
+  plugins: MarketPlugin[];
+}
+
+export interface MarketNavigationItem {
+  key: string;
+  title: string;
+  description: string;
+  icon?: string;
+  count?: number;
+  showDescription?: boolean;
+}
+
+export interface MarketStorefrontSection {
+  key: string;
+  type: "banner" | "navigation" | "fixed" | "random";
+  title?: string;
+  items?: MarketBanner[];
+  categories?: MarketNavigationItem[];
+  plugins?: MarketPlugin[];
+}
+
+export interface MarketStorefront {
+  sections: MarketStorefrontSection[];
+  categories: Record<string, MarketCategory>;
+}
+
+export type MarketDownloadStatus =
+  | "downloading"
+  | "installing"
+  | "success"
+  | "error"
+  | "cancelled";
+
+export interface MarketDownloadState {
+  status: MarketDownloadStatus;
+  progress: number | null;
+  receivedBytes: number;
+  totalBytes: number;
+  error?: string;
+}
+
+export interface MarketInstallResult {
+  ok: boolean;
+  id?: string;
+  name?: string;
+  title?: string;
+  version?: string;
+  dir?: string;
+  error?: string;
+}
+
+export interface MarketCatalogSnapshot {
+  plugins: MarketPlugin[];
+  storefront: MarketStorefront;
+  fetchedAt: number;
 }
 
 export type PluginEnterFrom = "main" | "panel" | "hotkey" | "redirect";

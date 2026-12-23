@@ -60,7 +60,7 @@ setSettingsWindowRenderer(() =>
   Window.open(() => <SettingsWindow />, {
     id: "settings",
     title: "Mewtools 设置",
-    defaultSize: { width: 780, height: 580 },
+    defaultSize: { width: 860, height: 640 },
     defaultPosition: "center",
     frame: "default",
     resizable: true,
@@ -378,6 +378,7 @@ function LauncherTray() {
       { label: "超级面板", onSelect: () => void openSuperPanel() },
       { type: "separator" },
       { label: "插件管理…", onSelect: () => openSettingsWindow("plugins") },
+      { label: "插件市场…", onSelect: () => openSettingsWindow("market") },
       { label: "设置…", onSelect: () => openSettingsWindow("general") },
       { type: "separator" },
       { label: "退出", onSelect: () => Application.quit() },

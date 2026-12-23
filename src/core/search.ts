@@ -406,6 +406,26 @@ export function filterItems(query: string): SearchItem[] {
     });
   }
 
+  const pluginMarketScore = Math.max(
+    scoreSearchText("插件市场", normalized) ?? -Infinity,
+    scoreSearchText("插件商城", normalized) ?? -Infinity,
+    scoreSearchText("market", normalized) ?? -Infinity,
+  );
+  if (Number.isFinite(pluginMarketScore)) {
+    const item: SearchItem = {
+      id: "setting:market",
+      name: "插件市场",
+      desc: "浏览、安装和更新 ZTools 插件",
+      type: "setting",
+      value: "market",
+    };
+    rankedNames.push({
+      item,
+      score: rankScore(item, pluginMarketScore, normalized),
+      order: order++,
+    });
+  }
+
   const bestMatches: RankedItem[] = [];
   const recommendations: RankedItem[] = [];
   contextItems.forEach((item, index) => {
