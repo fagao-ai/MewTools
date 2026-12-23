@@ -315,10 +315,31 @@ export function filterItems(query: string): SearchItem[] {
       name: "Mewtools 设置",
       desc: "快捷键、插件管理与启动设置",
       type: "setting",
+      value: "general",
     };
     rankedNames.push({
       item,
       score: rankScore(item, settingsScore, normalized),
+      order: order++,
+    });
+  }
+
+  const pluginManagerScore = Math.max(
+    scoreSearchText("插件管理", normalized) ?? -Infinity,
+    scoreSearchText("管理插件", normalized) ?? -Infinity,
+    scoreSearchText("plugins", normalized) ?? -Infinity,
+  );
+  if (Number.isFinite(pluginManagerScore)) {
+    const item: SearchItem = {
+      id: "setting:plugins",
+      name: "插件管理",
+      desc: "启用、禁用、清理和卸载插件",
+      type: "setting",
+      value: "plugins",
+    };
+    rankedNames.push({
+      item,
+      score: rankScore(item, pluginManagerScore, normalized),
       order: order++,
     });
   }

@@ -7,6 +7,7 @@ import { focusSearchInput, registerSearchInput } from "../core/input";
 import { executeListItem, refreshList } from "../core/list";
 import { notifyPluginKey, notifySubInput } from "../core/bridge";
 import { findPlugin, pluginName } from "../core/plugin_loader";
+import { openSettingsWindow } from "../core/settings_window";
 import {
   activeCmd,
   activePlugin,
@@ -83,6 +84,105 @@ function SearchGlyph() {
           rotate: "-45deg",
         }}
       />
+    </View>
+  );
+}
+
+function PluginGridGlyph() {
+  return (
+    <View
+      style={{
+        width: 13,
+        height: 13,
+        flexDirection: "row",
+        flexWrap: "wrap",
+        columnGap: 3,
+        rowGap: 3,
+      }}
+    >
+      <View
+        style={{ width: 5, height: 5, borderRadius: 1.5, backgroundColor: colors.secondary() }}
+      />
+      <View
+        style={{ width: 5, height: 5, borderRadius: 1.5, backgroundColor: colors.secondary() }}
+      />
+      <View
+        style={{ width: 5, height: 5, borderRadius: 1.5, backgroundColor: colors.secondary() }}
+      />
+      <View
+        style={{ width: 5, height: 5, borderRadius: 1.5, backgroundColor: colors.secondary() }}
+      />
+    </View>
+  );
+}
+
+function SlidersGlyph() {
+  return (
+    <View style={{ width: 15, height: 13, justifyContent: "space-between" }}>
+      <View style={{ height: 3, flexDirection: "row", alignItems: "center" }}>
+        <View style={{ width: 6, height: 2, borderRadius: 1, backgroundColor: colors.secondary() }} />
+        <View style={{ width: 4, height: 4, borderRadius: 2, backgroundColor: colors.secondary() }} />
+        <View style={{ width: 5, height: 2, borderRadius: 1, backgroundColor: colors.secondary() }} />
+      </View>
+      <View style={{ height: 3, flexDirection: "row", alignItems: "center" }}>
+        <View style={{ width: 8, height: 2, borderRadius: 1, backgroundColor: colors.secondary() }} />
+        <View style={{ width: 4, height: 4, borderRadius: 2, backgroundColor: colors.secondary() }} />
+        <View style={{ width: 3, height: 2, borderRadius: 1, backgroundColor: colors.secondary() }} />
+      </View>
+      <View style={{ height: 3, flexDirection: "row", alignItems: "center" }}>
+        <View style={{ width: 3, height: 2, borderRadius: 1, backgroundColor: colors.secondary() }} />
+        <View style={{ width: 4, height: 4, borderRadius: 2, backgroundColor: colors.secondary() }} />
+        <View style={{ width: 8, height: 2, borderRadius: 1, backgroundColor: colors.secondary() }} />
+      </View>
+    </View>
+  );
+}
+
+function LauncherActions() {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+      <View
+        testID="plugin-manager-button"
+        accessibilityLabel="打开插件管理"
+        tooltip="插件管理"
+        style={{
+          height: 28,
+          paddingHorizontal: 9,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 5,
+          borderRadius: 8,
+          backgroundColor: colors.controlBg(),
+          borderWidth: 1,
+          borderColor: colors.controlBorder(),
+        }}
+        hoverStyle={{ backgroundColor: colors.controlHover(), borderColor: colors.activeBorder() }}
+        onPress={() => openSettingsWindow("plugins")}
+      >
+        <PluginGridGlyph />
+        <Text style={{ fontSize: 11, fontWeight: "600", color: colors.secondary() }}>
+          插件管理
+        </Text>
+      </View>
+      <View
+        testID="settings-button"
+        accessibilityLabel="打开设置"
+        tooltip="设置"
+        style={{
+          width: 28,
+          height: 28,
+          borderRadius: 8,
+          alignItems: "center",
+          justifyContent: "center",
+          backgroundColor: colors.controlBg(),
+          borderWidth: 1,
+          borderColor: colors.controlBorder(),
+        }}
+        hoverStyle={{ backgroundColor: colors.controlHover(), borderColor: colors.activeBorder() }}
+        onPress={() => openSettingsWindow("general")}
+      >
+        <SlidersGlyph />
+      </View>
     </View>
   );
 }
@@ -256,6 +356,9 @@ export function SearchBar() {
             {status()}
           </Text>
         )}
+      </If>
+      <If when={mode() === "launcher"}>
+        <LauncherActions />
       </If>
     </View>
   );

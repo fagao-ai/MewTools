@@ -373,7 +373,9 @@ function LauncherTray() {
     menu: [
       { label: "打开 Mewtools", onSelect: showLauncher },
       { label: "超级面板", onSelect: () => void openSuperPanel() },
-      { label: "设置…", onSelect: openSettingsWindow },
+      { type: "separator" },
+      { label: "插件管理…", onSelect: () => openSettingsWindow("plugins") },
+      { label: "设置…", onSelect: () => openSettingsWindow("general") },
       { type: "separator" },
       { label: "退出", onSelect: () => Application.quit() },
     ],

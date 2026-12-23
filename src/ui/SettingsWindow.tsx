@@ -35,10 +35,8 @@ import { isPluginEnabled } from "../core/settings";
 import { pluginIcon, pluginName } from "../core/plugin_loader";
 import { CommandShortcutsTab } from "./CommandShortcutsTab";
 import { Card, PillButton, SectionTitle } from "./SettingsUi";
+import { settingsTab as activeTab } from "../core/settings_window";
 
-type SettingsTab = "general" | "shortcuts" | "plugins" | "about";
-
-const activeTab = signal<SettingsTab>("general");
 const hotkeyDraft = signal(DEFAULT_HOTKEY);
 const hotkeyMessage = signal("");
 const superPanelHotkeyDraft = signal(DEFAULT_SUPER_PANEL_HOTKEY);

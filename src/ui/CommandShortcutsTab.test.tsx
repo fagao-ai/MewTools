@@ -26,3 +26,19 @@ test("settings exposes appearance controls", async () => {
     expect(texts.includes(accent)).toBeTruthy();
   }
 });
+
+test("launcher plugin manager button opens the plugins tab", async () => {
+  const app = await open("../../App.tsx", { platform: "macos" });
+  await app.press("id:plugin-manager-button");
+  await app.waitUntil(() => app.windowIds().includes("settings"));
+  await app.waitUntil(() => app.texts().some((text) => text.startsWith("已安装插件")));
+});
+
+test("launcher search opens plugin management", async () => {
+  const app = await open("../../App.tsx", { platform: "macos" });
+  await app.type("id:search-input", "插件管理");
+  await app.waitUntil(() => app.texts().includes("插件管理"));
+  await app.submit("id:search-input");
+  await app.waitUntil(() => app.windowIds().includes("settings"));
+  await app.waitUntil(() => app.texts().some((text) => text.startsWith("已安装插件")));
+});
