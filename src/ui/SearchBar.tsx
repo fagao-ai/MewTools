@@ -1,5 +1,5 @@
 import { effect, keymap, Text, View } from "nsh";
-import { Input } from "nsh/base";
+import { Input, Tooltip } from "nsh/base";
 import type { SearchItem } from "../types";
 import { colors } from "../core/theme";
 import { closePlugin, executeItem, handleEscape } from "../core/actions";
@@ -144,7 +144,7 @@ function LauncherActions() {
       <View
         testID="plugin-manager-button"
         accessibilityLabel="打开插件管理"
-        tooltip="插件管理"
+        tooltip={<HintTooltip label="插件管理" />}
         style={{
           height: 28,
           paddingHorizontal: 9,
@@ -167,7 +167,7 @@ function LauncherActions() {
       <View
         testID="settings-button"
         accessibilityLabel="打开设置"
-        tooltip="设置"
+        tooltip={<HintTooltip label="设置" />}
         style={{
           width: 28,
           height: 28,
@@ -184,6 +184,23 @@ function LauncherActions() {
         <SlidersGlyph />
       </View>
     </View>
+  );
+}
+
+function HintTooltip(props: { label: string }) {
+  return (
+    <Tooltip
+      style={{
+        paddingHorizontal: 7,
+        paddingVertical: 4,
+        borderRadius: 6,
+        backgroundColor: colors.pluginBg(),
+        borderWidth: 1,
+        borderColor: colors.controlBorder(),
+      }}
+    >
+      <Text style={{ fontSize: 11, color: colors.fg() }}>{props.label}</Text>
+    </Tooltip>
   );
 }
 
