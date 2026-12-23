@@ -62,7 +62,19 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             build-essential clang libclang-dev pkg-config \
             libgtk-4-dev libwebkitgtk-6.0-dev \
-            libx11-dev libxkbcommon-dev libxkbcommon-x11-dev libxdo-dev
+            libx11-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            squashfs-tools
+
+      - name: Setup appimagetool
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          tool_dir="$RUNNER_TEMP/appimagetool"
+          mkdir -p "$tool_dir"
+          curl -fsSL -o "$tool_dir/appimagetool" \
+            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x "$tool_dir/appimagetool"
+          echo "NSH_APPIMAGETOOL=$tool_dir/appimagetool" >> "$GITHUB_ENV"
 
       - name: Add macOS Rust targets
         if: runner.os == 'macOS'
@@ -99,10 +111,15 @@ jobs:
           set -euo pipefail
           nsh package --target macos --arch universal --sign - \
             --app-version "$VERSION" --build "$BUILD" -o dist/pkg
-          mkdir -p dist/release
+          mkdir -p dist/release dist/dmg/Mewtools
           ditto -c -k --sequesterRsrc --keepParent \
             "dist/pkg/Mewtools.app" \
             "dist/release/Mewtools-${VERSION}-macos-universal.zip"
+          cp -R "dist/pkg/Mewtools.app" "dist/dmg/Mewtools/Mewtools.app"
+          ln -sfn /Applications "dist/dmg/Mewtools/Applications"
+          hdiutil create -volname "Mewtools ${VERSION}" \
+            -srcfolder "dist/dmg/Mewtools" -ov -format UDZO \
+            "dist/release/Mewtools-${VERSION}-macos-universal.dmg"
 
       - name: Package Windows
         if: matrix.target == 'windows'
@@ -137,8 +154,15 @@ jobs:
             arm64|aarch64) arch="arm64" ;;
           esac
           nsh package --target linux --app-version "$VERSION" --build "$BUILD" -o dist/pkg
+          nsh package --target linux --format deb --app-version "$VERSION" --build "$BUILD" -o dist/pkg
+          nsh package --target linux --format rpm --app-version "$VERSION" --build "$BUILD" -o dist/pkg
+          nsh package --target linux --format appimage --app-version "$VERSION" --build "$BUILD" -o dist/pkg
           mkdir -p dist/release
           cp "dist/pkg/Mewtools.tar.gz" "dist/release/Mewtools-${VERSION}-linux-${arch}.tar.gz"
+          cp dist/pkg/*.deb "dist/release/Mewtools-${VERSION}-linux-${arch}.deb"
+          cp dist/pkg/*.rpm "dist/release/Mewtools-${VERSION}-linux-${arch}.rpm"
+          cp dist/pkg/Mewtools-*.AppImage \
+            "dist/release/Mewtools-${VERSION}-linux-${arch}.AppImage"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -176,9 +200,9 @@ jobs:
           cat > release-notes.md <<'EOF'
           ## 下载安装
 
-          - **macOS（Universal，Apple Silicon + Intel）**：解压 `Mewtools-*-macos-universal.zip`，把 `Mewtools.app` 拖入「应用程序」。当前为 ad-hoc 签名，首次打开如被 Gatekeeper 拦截，请右键 → 打开，或执行 `xattr -dr com.apple.quarantine /Applications/Mewtools.app`。
-          - **Windows（x86_64）**：解压 `Mewtools-*-windows-x86_64.zip` 运行 `Mewtools.exe`；如果发布中包含 `*-setup.exe`，可直接运行安装程序。
-          - **Linux（x86_64）**：解压 `Mewtools-*-linux-x86_64.tar.gz` 后运行 `Mewtools/Mewtools`。需要 GTK 4.14+、WebKitGTK 6.0 与 libxdo（Ubuntu 24.04：`sudo apt install libgtk-4-1 libwebkitgtk-6.0-4 libxdo3`）。
+          - **macOS（Universal，Apple Silicon + Intel）**：推荐下载 `Mewtools-*-macos-universal.dmg`，打开后把 `Mewtools.app` 拖入「应用程序」；也提供 `.zip` 便携包。当前为 ad-hoc 签名，首次打开如被 Gatekeeper 拦截，请右键 → 打开，或执行 `xattr -dr com.apple.quarantine /Applications/Mewtools.app`。
+          - **Windows（x86_64）**：运行 `Mewtools-*-windows-x86_64-setup.exe` 安装，或解压 `.zip` 直接运行 `Mewtools.exe`。
+          - **Linux（x86_64）**：推荐 `Mewtools-*-linux-x86_64.AppImage`（`chmod +x` 后直接运行），或安装 `.deb` / `.rpm`；也提供 `.tar.gz` 便携包。运行时需要 GTK 4.14+ 与 WebKitGTK 6.0（Ubuntu 24.04：`sudo apt install libgtk-4-1 libwebkitgtk-6.0-4`）。
 
           使用 nsh 0.10.1 构建，文件校验值见 `SHA256SUMS.txt`。
           EOF

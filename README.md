@@ -82,9 +82,9 @@ git tag v0.1.0
 git push origin v0.1.0
 ```
 
-- macOS：Universal（Apple Silicon + Intel）`.app` 压缩包，ad-hoc 签名
-- Windows：`.zip` 便携包；安装了 Inno Setup 时额外提供 `-setup.exe`
-- Linux：`.tar.gz` 包（x86_64）
+- macOS：Universal（Apple Silicon + Intel）`.dmg` 安装镜像 + `.zip` 便携包，ad-hoc 签名
+- Windows：`-setup.exe` 安装程序 + `.zip` 便携包
+- Linux：`.AppImage`、`.deb`、`.rpm` 安装包 + `.tar.gz` 便携包（x86_64）
 - 也支持在 GitHub Actions 页面手动运行 `Release` 工作流；填写 `tag` 会发布 Release，留空只构建工作流产物
 
 ## 目录
