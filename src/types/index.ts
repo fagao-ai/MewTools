@@ -125,10 +125,15 @@ export interface CommandShortcut {
   label: string;
 }
 
+export type AppTheme = "system" | "light" | "dark";
+export type AccentColor = "green" | "blue" | "purple" | "orange" | "red" | "pink";
+
 export interface AppSettings {
   hotkey: string;
   superPanelHotkey: string;
   commandShortcuts: CommandShortcut[];
+  theme: AppTheme;
+  accent: AccentColor;
   launchAtLogin: boolean;
   disabledPlugins: string[];
   uninstalledPlugins: string[];
@@ -165,6 +170,7 @@ export interface BridgeMessage {
   text?: string;
   key?: string;
   dark?: boolean;
+  primaryColor?: string;
   result?: unknown;
   error?: string;
 }

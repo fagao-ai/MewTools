@@ -16,7 +16,7 @@ Mewtools 在 WebView 注入 `window.mewtools`，并同时挂载可扩展别名 `
 
 - `onPluginEnter` / `onPluginReady` / `onPluginOut` / `onPluginDetach`
 - `onMainPush(callback, selectCallback?)`：声明了 `features[].mainPush` 的插件在后台预加载，输入匹配指令时动态返回结果；选中结果调用 `selectCallback`，返回 `true` 时带着 `option` 进入插件
-- `onThemeChange` / `isDarkColors` / `getThemeInfo`
+- `onThemeChange` / `isDarkColors` / `getThemeInfo`：跟随应用外观设置（跟随系统 / 浅色 / 深色）实时切换
 - `setSubInput` / `removeSubInput` / `setSubInputValue`
 - `subInputFocus` / `subInputBlur` / `subInputSelect`
 

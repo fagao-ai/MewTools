@@ -1,6 +1,78 @@
 import { colorScheme } from "nsh";
+import type { AccentColor } from "../types";
+import { settings } from "./settings";
 
 const isDark = () => colorScheme() === "dark";
+
+export interface AccentShade {
+  primary: string;
+  rgb: string;
+  text: string;
+}
+
+export interface AccentPalette {
+  label: string;
+  light: AccentShade;
+  dark: AccentShade;
+}
+
+export const ACCENT_ORDER: AccentColor[] = [
+  "green",
+  "blue",
+  "purple",
+  "orange",
+  "red",
+  "pink",
+];
+
+export const ACCENT_PALETTES: Record<AccentColor, AccentPalette> = {
+  green: {
+    label: "翠绿",
+    light: { primary: "#059669", rgb: "5, 150, 105", text: "#047857" },
+    dark: { primary: "#34d399", rgb: "52, 211, 153", text: "#a7f3d0" },
+  },
+  blue: {
+    label: "天蓝",
+    light: { primary: "#0284c7", rgb: "2, 132, 199", text: "#0369a1" },
+    dark: { primary: "#38bdf8", rgb: "56, 189, 248", text: "#bae6fd" },
+  },
+  purple: {
+    label: "紫罗兰",
+    light: { primary: "#7c3aed", rgb: "124, 58, 237", text: "#6d28d9" },
+    dark: { primary: "#a78bfa", rgb: "167, 139, 250", text: "#ddd6fe" },
+  },
+  orange: {
+    label: "暖橙",
+    light: { primary: "#ea580c", rgb: "234, 88, 12", text: "#c2410c" },
+    dark: { primary: "#fb923c", rgb: "251, 146, 60", text: "#fed7aa" },
+  },
+  red: {
+    label: "朱红",
+    light: { primary: "#dc2626", rgb: "220, 38, 38", text: "#b91c1c" },
+    dark: { primary: "#f87171", rgb: "248, 113, 113", text: "#fecaca" },
+  },
+  pink: {
+    label: "樱花粉",
+    light: { primary: "#db2777", rgb: "219, 39, 119", text: "#be185d" },
+    dark: { primary: "#f472b6", rgb: "244, 114, 182", text: "#fbcfe8" },
+  },
+};
+
+const currentAccent = (): AccentColor => {
+  const accent = settings().accent;
+  return ACCENT_PALETTES[accent] ? accent : "green";
+};
+
+export function accentColorsFor(accent: AccentColor, dark: boolean): AccentShade {
+  const palette = ACCENT_PALETTES[accent] || ACCENT_PALETTES.green;
+  return dark ? palette.dark : palette.light;
+}
+
+export function accentSwatch(accent: AccentColor): string {
+  return accentColorsFor(accent, isDark()).primary;
+}
+
+const activeShade = (): AccentShade => accentColorsFor(currentAccent(), isDark());
 
 export const colors = {
   windowBg: () => (isDark() ? "rgba(21, 23, 27, 0.88)" : "rgba(255, 255, 255, 0.9)"),
@@ -18,16 +90,18 @@ export const colors = {
   controlBorder: () => (isDark() ? "rgba(255,255,255,0.1)" : "rgba(24,24,27,0.08)"),
   controlHover: () => (isDark() ? "rgba(255,255,255,0.1)" : "rgba(24,24,27,0.07)"),
   pluginBg: () => (isDark() ? "#1e1f23" : "#ffffff"),
-  activeBg: () => (isDark() ? "rgba(16,185,129,0.14)" : "rgba(5,150,105,0.09)"),
-  activeBorder: () => (isDark() ? "rgba(16,185,129,0.4)" : "rgba(5,150,105,0.3)"),
-  primary: () => (isDark() ? "#34d399" : "#059669"),
-  primarySoft: () => (isDark() ? "rgba(52,211,153,0.16)" : "rgba(5,150,105,0.12)"),
-  primaryText: () => (isDark() ? "#a7f3d0" : "#047857"),
+  activeBg: () => `rgba(${activeShade().rgb}, ${isDark() ? 0.14 : 0.09})`,
+  activeBorder: () => `rgba(${activeShade().rgb}, ${isDark() ? 0.4 : 0.3})`,
+  primary: () => activeShade().primary,
+  primarySoft: () => `rgba(${activeShade().rgb}, ${isDark() ? 0.16 : 0.12})`,
+  primaryText: () => activeShade().text,
   badgeBg: () => (isDark() ? "rgba(255,255,255,0.07)" : "rgba(24,24,27,0.055)"),
-  avatarBg: () =>
-    isDark()
-      ? "linear-gradient(135deg, rgba(52,211,153,0.24) 0%, rgba(96,165,250,0.2) 100%)"
-      : "linear-gradient(135deg, rgba(5,150,105,0.14) 0%, rgba(59,130,246,0.12) 100%)",
+  avatarBg: () => {
+    const rgb = activeShade().rgb;
+    return isDark()
+      ? `linear-gradient(135deg, rgba(${rgb},0.24) 0%, rgba(96,165,250,0.2) 100%)`
+      : `linear-gradient(135deg, rgba(${rgb},0.14) 0%, rgba(59,130,246,0.12) 100%)`;
+  },
   avatarBorder: () => (isDark() ? "rgba(255,255,255,0.1)" : "rgba(24,24,27,0.08)"),
   warning: () => (isDark() ? "#fbbf24" : "#d97706"),
 };

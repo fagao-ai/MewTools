@@ -11,6 +11,7 @@ import { requestSearchFocus } from "./src/core/input";
 import { setPluginBrowserWindowRenderer } from "./src/core/browser_windows";
 import { pluginName } from "./src/core/plugin_loader";
 import {
+  activePlugin,
   items,
   LAUNCHER_CARD_COLUMNS,
   launcherMode,
@@ -196,7 +197,9 @@ function clampHeight(height: number): number {
 
 effect(() => {
   const dark = colorScheme() === "dark";
-  if (launcherMode() === "webview") notifyThemeChange(dark);
+  // Track both appearance and accent changes so open plugins update live.
+  colors.primary();
+  if (activePlugin()) notifyThemeChange(dark);
 });
 
 let hasBeenFocused = false;

@@ -625,6 +625,7 @@ fn bridge_script(
         "windowId": window_id,
         "windowType": window_type,
         "webContentsId": web_contents_id,
+        "dark": dark,
         "features": dynamic_features.clone(),
         "crypto": crypto.clone(),
         "systemInfo": system_bridge::system_info(&app_version, is_dev),

@@ -1,9 +1,11 @@
+import { colorScheme } from "nsh";
 import { System } from "mewtools-native";
 import { platform } from "os";
 import { displays } from "nsh/desktop";
 import { activePlugin, activePluginDir } from "./state";
 import { findPlugin, pluginPreload } from "./plugin_loader";
 import { getDynamicFeatures } from "./dynamic_features";
+import { colors } from "./theme";
 
 const PATH_NAMES = [
   "home",
@@ -113,7 +115,8 @@ function preloadRuntimeInfo(pluginId: string): Record<string, unknown> {
     version: String(systemInfo.appVersion || "0.1.0"),
     os: platform(),
     isDev: systemInfo.isDev === true,
-    dark: false,
+    dark: colorScheme() === "dark",
+    primaryColor: colors.primary(),
     windowType: "main",
     nativeId: System.nativeId(),
     features: getDynamicFeatures(pluginId),

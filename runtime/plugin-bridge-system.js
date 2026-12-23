@@ -283,7 +283,12 @@
       const dark = !!getDark();
       return {
         isDark: dark,
-        primaryColor: dark ? "#34d399" : "#059669",
+        primaryColor:
+          typeof runtime.primaryColor === "string" && runtime.primaryColor
+            ? runtime.primaryColor
+            : dark
+              ? "#34d399"
+              : "#059669",
         customColor: null,
         windowMaterial: "none",
       };

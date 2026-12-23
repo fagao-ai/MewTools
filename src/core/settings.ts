@@ -1,7 +1,7 @@
-import { signal } from "nsh";
+import { setColorScheme, signal } from "nsh";
 import { Application, GlobalShortcut } from "nsh/desktop";
 import { DocumentStore } from "mewtools-native";
-import type { AppSettings, CommandShortcut } from "../types";
+import type { AccentColor, AppSettings, AppTheme, CommandShortcut } from "../types";
 
 const NAMESPACE = "app";
 const STORAGE_KEY = "settings-v1";
@@ -12,6 +12,8 @@ const DEFAULTS: AppSettings = {
   hotkey: DEFAULT_HOTKEY,
   superPanelHotkey: DEFAULT_SUPER_PANEL_HOTKEY,
   commandShortcuts: [],
+  theme: "system",
+  accent: "green",
   launchAtLogin: false,
   disabledPlugins: [],
   uninstalledPlugins: [],
@@ -32,6 +34,26 @@ let superPanelCallback: (() => void) | null = null;
 function uniqueStrings(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   return [...new Set(value.filter((item): item is string => typeof item === "string" && item.length > 0))];
+}
+
+const ACCENT_COLORS: AccentColor[] = ["green", "blue", "purple", "orange", "red", "pink"];
+
+function normalizeTheme(value: unknown): AppTheme {
+  return value === "light" || value === "dark" ? value : "system";
+}
+
+function normalizeAccent(value: unknown): AccentColor {
+  return typeof value === "string" && (ACCENT_COLORS as string[]).includes(value)
+    ? (value as AccentColor)
+    : "green";
+}
+
+function applyThemeMode(mode: AppTheme): void {
+  try {
+    setColorScheme(mode);
+  } catch {
+    // Appearance switching is best-effort; the app still renders with the system scheme.
+  }
 }
 
 function normalizeCommandShortcuts(value: unknown): CommandShortcut[] {
@@ -76,6 +98,8 @@ function normalizeSettings(raw: Partial<AppSettings> | null | undefined): AppSet
     hotkey,
     superPanelHotkey,
     commandShortcuts: normalizeCommandShortcuts(raw?.commandShortcuts),
+    theme: normalizeTheme(raw?.theme),
+    accent: normalizeAccent(raw?.accent),
     launchAtLogin: raw?.launchAtLogin === true,
     disabledPlugins: uniqueStrings(raw?.disabledPlugins),
     uninstalledPlugins: uniqueStrings(raw?.uninstalledPlugins),
@@ -98,17 +122,21 @@ export function loadSettings(): AppSettings {
     const parsed = JSON.parse(raw) as Partial<AppSettings> | null;
     const next = normalizeSettings(parsed);
     settings.set(next);
+    applyThemeMode(next.theme);
     return next;
   } catch {
     settings.set({ ...DEFAULTS });
+    applyThemeMode(DEFAULTS.theme);
     return settings();
   }
 }
 
 export function updateSettings(patch: Partial<AppSettings>): AppSettings {
-  const next = normalizeSettings({ ...settings(), ...patch });
+  const previous = settings();
+  const next = normalizeSettings({ ...previous, ...patch });
   persist(next);
   settings.set(next);
+  if (previous.theme !== next.theme) applyThemeMode(next.theme);
   return next;
 }
 

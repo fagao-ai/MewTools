@@ -2,8 +2,13 @@ import { effect, Image, Scroll, signal, Text, View } from "nsh";
 import { AlertDialog, Button, Input } from "nsh/base";
 import { System } from "mewtools-native";
 import { platform } from "os";
-import type { InstalledPlugin } from "../types";
-import { colors } from "../core/theme";
+import type { AccentColor, AppTheme, InstalledPlugin } from "../types";
+import {
+  ACCENT_ORDER,
+  ACCENT_PALETTES,
+  accentSwatch,
+  colors,
+} from "../core/theme";
 import { plugins } from "../core/state";
 import {
   applyLauncherHotkey,
@@ -15,6 +20,7 @@ import {
   setLaunchAtLogin,
   settings,
   superPanelHotkeyError,
+  updateSettings,
 } from "../core/settings";
 import {
   clearPluginData,
@@ -157,6 +163,93 @@ function HotkeyCard(props: {
   );
 }
 
+function AppearanceCard() {
+  const setTheme = (theme: AppTheme) => updateSettings({ theme });
+  const setAccent = (accent: AccentColor) => updateSettings({ accent });
+  return (
+    <Card>
+      <SectionTitle title="外观" desc="选择应用主题与主题色，修改后立即生效。" />
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+        <Text style={{ width: 64, fontSize: 12, color: colors.secondary() }}>主题模式</Text>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <PillButton
+            label="跟随系统"
+            selected={settings().theme === "system"}
+            onPress={() => setTheme("system")}
+          />
+          <PillButton
+            label="浅色"
+            selected={settings().theme === "light"}
+            onPress={() => setTheme("light")}
+          />
+          <PillButton
+            label="深色"
+            selected={settings().theme === "dark"}
+            onPress={() => setTheme("dark")}
+          />
+        </View>
+      </View>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+        <Text style={{ width: 64, fontSize: 12, color: colors.secondary() }}>主题色</Text>
+        <View
+          style={{
+            flex: 1,
+            flexDirection: "row",
+            alignItems: "center",
+            flexWrap: "wrap",
+            gap: 6,
+          }}
+        >
+          <Each of={ACCENT_ORDER} key={(accent) => accent}>
+            {(accent) => {
+              const selected = () => settings().accent === accent();
+              return (
+                <Button
+                  selected={selected()}
+                  accessibilityLabel={`主题色：${ACCENT_PALETTES[accent()].label}`}
+                  onPress={() => setAccent(accent())}
+                  style={{
+                    paddingHorizontal: 9,
+                    paddingVertical: 6,
+                    borderRadius: 8,
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 6,
+                    backgroundColor: selected() ? colors.primarySoft() : colors.controlBg(),
+                    borderWidth: 1,
+                    borderColor: selected() ? colors.activeBorder() : colors.controlBorder(),
+                  }}
+                >
+                  <View
+                    style={{
+                      width: 12,
+                      height: 12,
+                      borderRadius: 6,
+                      backgroundColor: accentSwatch(accent()),
+                    }}
+                  />
+                  <Text
+                    style={{
+                      fontSize: 11,
+                      fontWeight: "600",
+                      color: selected() ? colors.primaryText() : colors.secondary(),
+                    }}
+                  >
+                    {ACCENT_PALETTES[accent()].label}
+                  </Text>
+                </Button>
+              );
+            }}
+          </Each>
+        </View>
+      </View>
+      <Text style={{ fontSize: 11, color: colors.muted() }}>
+        主题色会应用到启动器、设置窗口和超级面板；插件可通过 isDarkColors() 感知深浅色变化。
+      </Text>
+    </Card>
+  );
+}
+
 function GeneralTab() {
   const onApplyHotkey = () => {
     hotkeyMessage.set("");
@@ -194,6 +287,8 @@ function GeneralTab() {
 
   return (
     <View style={{ gap: 12 }}>
+      <AppearanceCard />
+
       <HotkeyCard
         title="全局快捷键"
         desc="用于唤起 Mewtools 启动器，修改后立即生效。"

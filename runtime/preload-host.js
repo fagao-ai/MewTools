@@ -165,12 +165,20 @@ const hostMethods = {
   isWindows: () => runtimeInfo.os === "windows",
   isLinux: () => runtimeInfo.os === "linux",
   isDarkColors: () => runtimeInfo.dark === true,
-  getThemeInfo: () => ({
-    isDark: runtimeInfo.dark === true,
-    primaryColor: runtimeInfo.dark === true ? "#34d399" : "#059669",
-    customColor: null,
-    windowMaterial: "none",
-  }),
+  getThemeInfo: () => {
+    const dark = runtimeInfo.dark === true;
+    return {
+      isDark: dark,
+      primaryColor:
+        typeof runtimeInfo.primaryColor === "string" && runtimeInfo.primaryColor
+          ? runtimeInfo.primaryColor
+          : dark
+            ? "#34d399"
+            : "#059669",
+      customColor: null,
+      windowMaterial: "none",
+    };
+  },
   getNativeId: () => String(runtimeInfo.nativeId || ""),
   getWindowType: () => String(runtimeInfo.windowType || "main"),
   getWebContentsId: () => Number(runtimeInfo.webContentsId || 1),
@@ -567,6 +575,11 @@ function dispatchHostEvent(kind, payload) {
     if (payload && typeof payload === "object" && typeof payload.key === "string") {
       if (payload.removed) cryptoCache.delete(payload.key);
       else cryptoCache.set(payload.key, cloneValue(payload.value));
+    }
+  } else if (kind === "theme" && payload && typeof payload === "object") {
+    runtimeInfo.dark = payload.dark === true;
+    if (typeof payload.primaryColor === "string" && payload.primaryColor) {
+      runtimeInfo.primaryColor = payload.primaryColor;
     }
   }
 }

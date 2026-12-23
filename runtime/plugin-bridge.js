@@ -81,8 +81,12 @@
   })();
   let installPreloadGlobals = () => {};
 
-  function applyTheme(dark) {
+  function applyTheme(dark, primaryColor) {
     currentDark = !!dark;
+    runtime.dark = currentDark;
+    if (typeof primaryColor === "string" && primaryColor) {
+      runtime.primaryColor = primaryColor;
+    }
     if (document.documentElement) {
       document.documentElement.classList.toggle("dark", currentDark);
       document.documentElement.style.setProperty("--mewtools-dark", currentDark ? "1" : "0");
@@ -113,7 +117,7 @@
         subInputCallback({ text: message.text, value: message.text });
       }
     } else if (message.method === "__theme") {
-      applyTheme(message.dark);
+      applyTheme(message.dark, message.primaryColor);
     } else if (message.method === "__dbSync") {
       syncData(message.payload);
     } else if (message.method === "__runtimeInfo") {

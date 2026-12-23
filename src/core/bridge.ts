@@ -47,6 +47,7 @@ import {
   requestSearchFocus,
   selectSearchInput,
 } from "./input";
+import { colors } from "./theme";
 
 const pending = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
 let lastNotifiedSubInput = "";
@@ -182,6 +183,8 @@ function runtimeSnapshot(): Record<string, unknown> {
     appPath: System.appPath(),
     nativeId: System.nativeId(),
     windowType: "main",
+    dark: colorScheme() === "dark",
+    primaryColor: colors.primary(),
     systemInfo,
     clipboardFiles,
     cursor,
@@ -678,7 +681,11 @@ export async function handleRpc(data: string): Promise<void> {
   if (expectReply) postToWindow(pluginId, senderWindowId, { id: message.id, result });
 }
 
-function notifyPreloadHostEvent(pluginId: string, kind: "enter" | "out", payload: unknown): void {
+function notifyPreloadHostEvent(
+  pluginId: string,
+  kind: "enter" | "out" | "theme",
+  payload: unknown,
+): void {
   const plugin = findPlugin(pluginId);
   if (!plugin || !pluginPreload(plugin)) return;
   void invokePreload(pluginId, "__hostEvent", [kind, payload]).catch(() => {
@@ -728,7 +735,13 @@ export function notifyPluginEnter(payload?: unknown): void {
   if (extra && extra.option !== undefined) enterPayload.option = extra.option;
   if (extra && extra.inputState !== undefined) enterPayload.inputState = extra.inputState;
   postToPlugin({ method: "__enter", payload: enterPayload });
-  if (pluginId) notifyPreloadHostEvent(pluginId, "enter", enterPayload);
+  if (pluginId) {
+    notifyPreloadHostEvent(pluginId, "theme", {
+      dark: colorScheme() === "dark",
+      primaryColor: colors.primary(),
+    });
+    notifyPreloadHostEvent(pluginId, "enter", enterPayload);
+  }
 }
 
 export function notifyPluginOut(payload?: unknown): void {
@@ -746,11 +759,13 @@ export function notifySubInput(text: string): void {
 export function notifyThemeChange(dark: boolean): void {
   const pluginId = activePlugin();
   if (!pluginId) return;
-  const message: BridgeMessage = { method: "__theme", dark };
+  const primaryColor = colors.primary();
+  const message: BridgeMessage = { method: "__theme", dark, primaryColor };
   postToWindow(pluginId, "main", message);
   for (const windowId of browserWindowIdsForPlugin(pluginId)) {
     postToWindow(pluginId, windowId, message);
   }
+  notifyPreloadHostEvent(pluginId, "theme", { dark, primaryColor });
 }
 
 export function notifyPluginKey(key: string): void {
