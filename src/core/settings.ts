@@ -1,7 +1,7 @@
 import { signal } from "nsh";
 import { Application, GlobalShortcut } from "nsh/desktop";
 import { DocumentStore } from "mewtools-native";
-import type { AppSettings } from "../types";
+import type { AppSettings, CommandShortcut } from "../types";
 
 const NAMESPACE = "app";
 const STORAGE_KEY = "settings-v1";
@@ -11,6 +11,7 @@ export const DEFAULT_SUPER_PANEL_HOTKEY = "alt+shift+space";
 const DEFAULTS: AppSettings = {
   hotkey: DEFAULT_HOTKEY,
   superPanelHotkey: DEFAULT_SUPER_PANEL_HOTKEY,
+  commandShortcuts: [],
   launchAtLogin: false,
   disabledPlugins: [],
   uninstalledPlugins: [],
@@ -33,6 +34,38 @@ function uniqueStrings(value: unknown): string[] {
   return [...new Set(value.filter((item): item is string => typeof item === "string" && item.length > 0))];
 }
 
+function normalizeCommandShortcuts(value: unknown): CommandShortcut[] {
+  if (!Array.isArray(value)) return [];
+  const shortcuts: CommandShortcut[] = [];
+  const seenHotkeys = new Set<string>();
+  for (const raw of value) {
+    if (!raw || typeof raw !== "object") continue;
+    const record = raw as Record<string, unknown>;
+    const hotkey = typeof record.hotkey === "string" ? normalizeHotkey(record.hotkey) : "";
+    const pluginId = typeof record.pluginId === "string" ? record.pluginId.trim() : "";
+    if (!hotkey || !pluginId || seenHotkeys.has(hotkey)) continue;
+    seenHotkeys.add(hotkey);
+    const cmd = typeof record.cmd === "string" ? record.cmd : "";
+    shortcuts.push({
+      id:
+        typeof record.id === "string" && record.id
+          ? record.id
+          : `cmd-${pluginId}-${cmd}-${hotkey}`,
+      hotkey,
+      pluginId,
+      cmd,
+      cmdType:
+        typeof record.cmdType === "string" && record.cmdType ? record.cmdType : "text",
+      pluginName:
+        typeof record.pluginName === "string" && record.pluginName
+          ? record.pluginName
+          : pluginId,
+      label: typeof record.label === "string" && record.label ? record.label : cmd,
+    });
+  }
+  return shortcuts;
+}
+
 function normalizeSettings(raw: Partial<AppSettings> | null | undefined): AppSettings {
   const hotkey = typeof raw?.hotkey === "string" && raw.hotkey.trim() ? raw.hotkey.trim() : DEFAULT_HOTKEY;
   const superPanelHotkey =
@@ -42,6 +75,7 @@ function normalizeSettings(raw: Partial<AppSettings> | null | undefined): AppSet
   return {
     hotkey,
     superPanelHotkey,
+    commandShortcuts: normalizeCommandShortcuts(raw?.commandShortcuts),
     launchAtLogin: raw?.launchAtLogin === true,
     disabledPlugins: uniqueStrings(raw?.disabledPlugins),
     uninstalledPlugins: uniqueStrings(raw?.uninstalledPlugins),
@@ -92,6 +126,14 @@ export function normalizeHotkey(value: string): string {
     .join("+");
 }
 
+export function activeLauncherHotkey(): string {
+  return registeredHotkey || normalizeHotkey(settings().hotkey);
+}
+
+export function activeSuperPanelHotkey(): string {
+  return registeredSuperPanelHotkey || normalizeHotkey(settings().superPanelHotkey);
+}
+
 export async function applyLauncherHotkey(
   value: string,
 ): Promise<{ ok: boolean; hotkey: string; error?: string }> {
@@ -104,6 +146,12 @@ export async function applyLauncherHotkey(
   }
   if (hotkey === registeredSuperPanelHotkey) {
     const message = "该快捷键已被超级面板占用";
+    hotkeyStatus.set("failed");
+    hotkeyError.set(message);
+    return { ok: false, hotkey: settings().hotkey, error: message };
+  }
+  if (settings().commandShortcuts.some((shortcut) => shortcut.hotkey === hotkey)) {
+    const message = "该快捷键已被快捷指令占用";
     hotkeyStatus.set("failed");
     hotkeyError.set(message);
     return { ok: false, hotkey: settings().hotkey, error: message };
@@ -168,6 +216,12 @@ export async function applySuperPanelHotkey(
   }
   if (hotkey === registeredHotkey) {
     const message = "该快捷键已被启动器占用";
+    superPanelHotkeyStatus.set("failed");
+    superPanelHotkeyError.set(message);
+    return { ok: false, hotkey: settings().superPanelHotkey, error: message };
+  }
+  if (settings().commandShortcuts.some((shortcut) => shortcut.hotkey === hotkey)) {
+    const message = "该快捷键已被快捷指令占用";
     superPanelHotkeyStatus.set("failed");
     superPanelHotkeyError.set(message);
     return { ok: false, hotkey: settings().superPanelHotkey, error: message };

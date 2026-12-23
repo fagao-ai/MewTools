@@ -110,6 +110,13 @@ Mewtools 在 WebView 注入 `window.mewtools`，并同时挂载可扩展别名 `
 - 面板内支持输入过滤、上下键选择、回车打开、`Esc` 或失焦关闭；输入关键词时也可搜索其他插件指令
 - 进入插件时传入匹配后的 payload（文件数组、图片 Data URL、文本、窗口信息），`onPluginEnter` 的 `from` 为 `"panel"`
 
+### 快捷指令全局快捷键
+
+- 在设置窗口「快捷指令」页为任意插件指令绑定全局快捷键，触发时直接进入对应插件，`onPluginEnter` 的 `from` 为 `"hotkey"`
+- `over` / `regex` / `files` / `img` / `window` 指令触发时自动捕获选中文本、剪贴板或当前窗口并作为 payload 传入
+- 支持与启动器快捷键、超级面板快捷键及其他快捷指令的冲突检测，并在系统注册失败时显示原因
+- 绑定关系持久化保存，应用重启后自动重新注册
+
 ## 已知缺口
 
 - `db` 尚未实现云端复制同步与完整 PouchDB 冲突处理
@@ -117,6 +124,7 @@ Mewtools 在 WebView 注入 `window.mewtools`，并同时挂载可扩展别名 `
 - preload 运行在独立 Node/Bun 进程，无法直接使用 DOM
 - preload 进程依赖本机可用的 Bun 或 Node，未安装时会退化为不可用
 - 超级面板尚未实现 ZTools 的中键长按触发，目前通过全局快捷键与托盘菜单呼出
+- 快捷指令目前支持插件指令，尚未实现 ZTools 的自动复制/预截图优化、双击修饰键触发与直接绑定本地应用
 - `zbrowser`、`runFFmpeg`、AI 模型调用、`startDrag` 与桌面录屏源尚未覆盖
 
 ## 扫描真实插件兼容率

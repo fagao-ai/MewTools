@@ -28,6 +28,7 @@ import { ListMode } from "./src/ui/ListMode";
 import { PluginBrowserWindow } from "./src/ui/PluginBrowserWindow";
 import { invalidateActiveWindow } from "./src/core/active_window";
 import { initLauncherHotkey, initSuperPanelHotkey, loadSettings } from "./src/core/settings";
+import { initCommandShortcuts } from "./src/core/command_shortcuts";
 import { openSettingsWindow, setSettingsWindowRenderer } from "./src/core/settings_window";
 import { SettingsWindow } from "./src/ui/SettingsWindow";
 import { MainPushHosts } from "./src/ui/MainPushHosts";
@@ -128,6 +129,7 @@ setSuperPanelWindowRenderer(() =>
 
 void initLauncherHotkey(showLauncher);
 void initSuperPanelHotkey(() => void openSuperPanel());
+void initCommandShortcuts();
 
 let lastLauncherKey = "";
 

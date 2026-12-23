@@ -1,6 +1,5 @@
 import { effect, Image, Scroll, signal, Text, View } from "nsh";
 import { AlertDialog, Button, Input } from "nsh/base";
-import type { JSX } from "nsh/types";
 import { System } from "mewtools-native";
 import { platform } from "os";
 import type { InstalledPlugin } from "../types";
@@ -28,8 +27,10 @@ import {
 } from "../core/plugin_admin";
 import { isPluginEnabled } from "../core/settings";
 import { pluginIcon, pluginName } from "../core/plugin_loader";
+import { CommandShortcutsTab } from "./CommandShortcutsTab";
+import { Card, PillButton, SectionTitle } from "./SettingsUi";
 
-type SettingsTab = "general" | "plugins" | "about";
+type SettingsTab = "general" | "shortcuts" | "plugins" | "about";
 
 const activeTab = signal<SettingsTab>("general");
 const hotkeyDraft = signal(DEFAULT_HOTKEY);
@@ -59,75 +60,6 @@ function displayPlatform(): string {
   if (value === "win32") return "Windows";
   if (value === "linux") return "Linux";
   return value;
-}
-
-function Card(props: { children?: JSX.Element }) {
-  return (
-    <View
-      style={{
-        padding: 16,
-        gap: 12,
-        borderRadius: 12,
-        backgroundColor: colors.controlBg(),
-        borderWidth: 1,
-        borderColor: colors.controlBorder(),
-      }}
-    >
-      {props.children}
-    </View>
-  );
-}
-
-function SectionTitle(props: { title: string; desc?: string }) {
-  return (
-    <View style={{ gap: 3 }}>
-      <Text style={{ fontSize: 14, fontWeight: "600", color: colors.fg() }}>{props.title}</Text>
-      <If when={props.desc}>
-        <Text style={{ fontSize: 11, color: colors.secondary() }}>{props.desc}</Text>
-      </If>
-    </View>
-  );
-}
-
-function PillButton(props: {
-  label: string;
-  onPress: () => void;
-  tone?: "default" | "primary" | "danger";
-  selected?: boolean;
-  disabled?: boolean;
-}) {
-  const tone = props.tone || "default";
-  const accent = tone === "primary" || props.selected === true;
-  return (
-    <Button
-      disabled={props.disabled}
-      selected={props.selected}
-      onPress={props.onPress}
-      style={{
-        paddingHorizontal: 10,
-        paddingVertical: 6,
-        borderRadius: 8,
-        backgroundColor: accent ? colors.primarySoft() : colors.controlBg(),
-        borderWidth: 1,
-        borderColor: accent ? colors.activeBorder() : colors.controlBorder(),
-        opacity: props.disabled ? 0.45 : 1,
-      }}
-    >
-      <Text
-        style={{
-          fontSize: 11,
-          fontWeight: "600",
-          color: accent
-            ? colors.primaryText()
-            : tone === "danger"
-              ? colors.warning()
-              : colors.secondary(),
-        }}
-      >
-        {props.label}
-      </Text>
-    </Button>
-  );
 }
 
 function Toggle(props: { value: () => boolean; onPress: () => void; disabled?: boolean }) {
@@ -562,7 +494,7 @@ function AboutTab() {
       <Card>
         <SectionTitle title="ZTools 兼容" />
         <Text style={{ fontSize: 12, color: colors.secondary() }}>
-          支持 ZTools .asar 导入、preload Sidecar、动态 Feature、窗口命令、超级面板、子窗口与父子 IPC、db / dbStorage / dbCryptoStorage、剪贴板与文件对话框等常用能力。
+          支持 ZTools .asar 导入、preload Sidecar、动态 Feature、窗口命令、超级面板、快捷指令全局快捷键、子窗口与父子 IPC、db / dbStorage / dbCryptoStorage、剪贴板与文件对话框等常用能力。
         </Text>
         <Text style={{ fontSize: 11, color: colors.muted() }}>
           当前未覆盖：zbrowser、runFFmpeg、AI 模型调用、startDrag、中键长按触发超级面板等。
@@ -598,7 +530,7 @@ export function SettingsWindow() {
             Mewtools 设置
           </Text>
           <Text style={{ fontSize: 12, color: colors.secondary() }}>
-            快捷键、插件管理与启动设置
+            快捷键、快捷指令、插件管理与启动设置
           </Text>
         </View>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
@@ -606,6 +538,11 @@ export function SettingsWindow() {
             label="通用"
             selected={activeTab() === "general"}
             onPress={() => activeTab.set("general")}
+          />
+          <PillButton
+            label="快捷指令"
+            selected={activeTab() === "shortcuts"}
+            onPress={() => activeTab.set("shortcuts")}
           />
           <PillButton
             label={`插件 (${plugins().length})`}
@@ -625,6 +562,9 @@ export function SettingsWindow() {
       >
         <If when={activeTab() === "general"}>
           <GeneralTab />
+        </If>
+        <If when={activeTab() === "shortcuts"}>
+          <CommandShortcutsTab />
         </If>
         <If when={activeTab() === "plugins"}>
           <PluginsTab />

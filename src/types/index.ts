@@ -115,9 +115,20 @@ export interface PendingEnterExtra {
   from?: PluginEnterFrom;
 }
 
+export interface CommandShortcut {
+  id: string;
+  hotkey: string;
+  pluginId: string;
+  cmd: string;
+  cmdType: string;
+  pluginName: string;
+  label: string;
+}
+
 export interface AppSettings {
   hotkey: string;
   superPanelHotkey: string;
+  commandShortcuts: CommandShortcut[];
   launchAtLogin: boolean;
   disabledPlugins: string[];
   uninstalledPlugins: string[];

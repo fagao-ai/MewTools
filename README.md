@@ -25,8 +25,15 @@ nsh run --target linux
 
 - 从托盘菜单「设置…」或启动器搜索「设置 / settings」打开设置窗口
 - 自定义启动器快捷键（默认 `Alt+Space`）与超级面板快捷键（默认 `Alt+Shift+Space`），注册失败或互相冲突时会提示并保留原快捷键
+- 在「快捷指令」页为任意插件指令绑定全局快捷键，触发时直接进入插件
 - 开机启动开关、应用数据目录入口
 - 插件启用/禁用、清理插件数据、打开插件目录、卸载插件、恢复可自动导入的已移除插件
+
+## 快捷指令
+
+- 在设置窗口「快捷指令」页输入快捷键并选择插件指令，即可在任意应用中直接触发
+- 触发时 `onPluginEnter` 的 `from` 为 `"hotkey"`；若指令类型为 `over` / `regex` / `files` / `img` / `window`，会自动捕获选中文本、剪贴板或当前窗口并作为 payload 传入
+- 快捷键与启动器、超级面板或其他快捷指令冲突，或被系统占用时会拒绝绑定并提示原因
 
 ## 超级面板
 
@@ -61,7 +68,7 @@ nsh package --target linux
 ## 目录
 
 - `App.tsx` — 入口
-- `src/ui/` — 组件（SearchBar、ResultList、PluginPanel、SuperPanel）
+- `src/ui/` — 组件（SearchBar、ResultList、PluginPanel、SuperPanel、CommandShortcutsTab）
 - `src/core/` — 状态、搜索、插件加载、桥接
 - `ext/mewtools-native/` — Rust 原生模块
 - `plugins/` — 示例插件
