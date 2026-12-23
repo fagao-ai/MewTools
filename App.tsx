@@ -2,7 +2,7 @@ import { colorScheme, effect, mount, Text, View } from "nsh";
 import { Application, Tray, Window } from "nsh/desktop";
 import trayIcon from "./assets/tray.png";
 import { colors } from "./src/core/theme";
-import { filterItems } from "./src/core/search";
+import { filterItems, refreshAppsOnShow, startAppsRefreshMonitor } from "./src/core/search";
 import { initDataDirectory, loadPlugins } from "./src/core/plugin_loader";
 import { startClipboardMonitor } from "./src/core/clipboard_monitor";
 import { closePlugin } from "./src/core/actions";
@@ -54,6 +54,7 @@ initDataDirectory();
 loadSettings();
 loadPlugins();
 startClipboardMonitor();
+startAppsRefreshMonitor();
 
 setSettingsWindowRenderer(() =>
   Window.open(() => <SettingsWindow />, {
@@ -221,6 +222,7 @@ function showLauncher(): void {
   const window = mainWindow();
   if (!window) return;
   clearWindowTimers();
+  refreshAppsOnShow();
   invalidateActiveWindow();
   if (launcherMode() === "launcher") {
     query.set("");
@@ -237,6 +239,7 @@ function handleFocusChange(focused: boolean): void {
   if (focused) {
     hasBeenFocused = true;
     clearWindowTimers();
+    refreshAppsOnShow();
     return;
   }
   if (!hasBeenFocused || !target) return;

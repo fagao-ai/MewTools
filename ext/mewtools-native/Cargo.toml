@@ -22,3 +22,6 @@ dirs = "6"
 aes-gcm = "0.10"
 getrandom = "0.4"
 sha2 = "0.11"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+plist = "1"

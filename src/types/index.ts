@@ -18,6 +18,7 @@ export interface SearchItem {
   cmdType?: string;
   path?: string;
   exec?: string;
+  aliases?: string[];
   value?: string;
   payload?: unknown;
   icon?: string;

@@ -1,3 +1,4 @@
+import { signal } from "nsh";
 import { System } from "mewtools-native";
 import type {
   ClipboardFile,
@@ -30,6 +31,9 @@ import { featuresRevision, pluginFeatures } from "./dynamic_features";
 import { isPluginEnabled, settings } from "./settings";
 
 let cachedApps: SearchItem[] | null = null;
+let appsRefreshScheduled = false;
+let appsRefreshTimer: ReturnType<typeof setInterval> | null = null;
+const appsRevision = signal(0);
 
 interface RankedItem {
   item: SearchItem;
@@ -47,26 +51,84 @@ const TYPE_ORDER: Record<SearchItem["type"], number> = {
   setting: 6,
 };
 
-export function getApps(): SearchItem[] {
-  if (cachedApps) return cachedApps;
+interface ScannedApp {
+  id: string;
+  name: string;
+  path: string;
+  exec?: string;
+  aliases?: string[];
+}
+
+function scanAppsNow(): SearchItem[] {
   try {
-    const list = JSON.parse(System.scanApps()) as {
-      id: string;
-      name: string;
-      path: string;
-      exec?: string;
-    }[];
-    cachedApps = list.map((app) => ({
+    const list = JSON.parse(System.scanApps()) as ScannedApp[];
+    return list.map((app) => ({
       id: `app:${app.id}`,
       name: app.name,
+      aliases:
+        Array.isArray(app.aliases) && app.aliases.length > 0 ? app.aliases : undefined,
       type: "app" as const,
       path: app.path,
       exec: app.exec,
     }));
   } catch {
-    cachedApps = [];
+    return [];
+  }
+}
+
+function sameApps(left: SearchItem[] | null, right: SearchItem[]): boolean {
+  if (!left || left.length !== right.length) return false;
+  return left.every((item, index) => {
+    const other = right[index];
+    if (item.id !== other.id || item.name !== other.name || item.path !== other.path) {
+      return false;
+    }
+    const leftAliases = item.aliases || [];
+    const rightAliases = other.aliases || [];
+    return (
+      leftAliases.length === rightAliases.length &&
+      leftAliases.every((alias, aliasIndex) => alias === rightAliases[aliasIndex])
+    );
+  });
+}
+
+export function getApps(): SearchItem[] {
+  appsRevision();
+  if (!cachedApps) {
+    cachedApps = scanAppsNow();
   }
   return cachedApps;
+}
+
+export function refreshAppsCache(): void {
+  if (appsRefreshScheduled) return;
+  appsRefreshScheduled = true;
+  setTimeout(() => {
+    appsRefreshScheduled = false;
+    const next = scanAppsNow();
+    const changed = !sameApps(cachedApps, next);
+    cachedApps = next;
+    if (changed) appsRevision.update((value) => value + 1);
+  }, 0);
+}
+
+export function refreshAppsOnShow(): void {
+  refreshAppsCache();
+}
+
+export function startAppsRefreshMonitor(): void {
+  refreshAppsCache();
+  if (appsRefreshTimer) return;
+  appsRefreshTimer = setInterval(refreshAppsCache, 5_000);
+}
+
+export function scoreAppItem(item: SearchItem, query: string): number | null {
+  let best: number | null = null;
+  for (const candidate of [item.name, ...(item.aliases || [])]) {
+    const score = scoreSearchText(candidate, query);
+    if (score !== null && (best === null || score > best)) best = score;
+  }
+  return best;
 }
 
 function copyFiles(files: ClipboardFile[]): ClipboardFile[] {
@@ -249,7 +311,7 @@ export function filterItems(query: string): SearchItem[] {
   let order = 0;
 
   for (const app of getApps()) {
-    const score = scoreSearchText(app.name, normalized);
+    const score = scoreAppItem(app, normalized);
     if (score === null) continue;
     rankedNames.push({ item: app, score: rankScore(app, score, normalized), order: order++ });
   }
