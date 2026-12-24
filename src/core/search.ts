@@ -258,7 +258,9 @@ function collectContextItems(
         const queryMatched = trimmedQuery.length > 0 && matchesOverCommand(trimmedQuery, option);
         const pastedMatched = !!pastedText && matchesOverCommand(pastedText, option);
         if (!queryMatched && !pastedMatched) return;
-        if (!queryMatched && !nameMatches(name)) return;
+        const commandNameMatched = nameMatches(name);
+        if (!queryMatched && !commandNameMatched) return;
+        const useClipboard = pastedMatched && (!queryMatched || commandNameMatched);
         results.push({
           id,
           name,
@@ -267,7 +269,7 @@ function collectContextItems(
           pluginId: plugin.id,
           cmd: feature.code,
           cmdType: "over",
-          payload: pastedMatched ? pastedText : trimmedQuery,
+          payload: useClipboard ? pastedText : trimmedQuery,
           icon,
         });
       }

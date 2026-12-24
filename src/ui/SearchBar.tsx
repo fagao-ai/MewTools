@@ -88,34 +88,6 @@ function SearchGlyph() {
   );
 }
 
-function PluginGridGlyph() {
-  return (
-    <View
-      style={{
-        width: 13,
-        height: 13,
-        flexDirection: "row",
-        flexWrap: "wrap",
-        columnGap: 3,
-        rowGap: 3,
-      }}
-    >
-      <View
-        style={{ width: 5, height: 5, borderRadius: 1.5, backgroundColor: colors.secondary() }}
-      />
-      <View
-        style={{ width: 5, height: 5, borderRadius: 1.5, backgroundColor: colors.secondary() }}
-      />
-      <View
-        style={{ width: 5, height: 5, borderRadius: 1.5, backgroundColor: colors.secondary() }}
-      />
-      <View
-        style={{ width: 5, height: 5, borderRadius: 1.5, backgroundColor: colors.secondary() }}
-      />
-    </View>
-  );
-}
-
 function SlidersGlyph() {
   return (
     <View style={{ width: 15, height: 13, justifyContent: "space-between" }}>
@@ -141,29 +113,6 @@ function SlidersGlyph() {
 function LauncherActions() {
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-      <View
-        testID="plugin-manager-button"
-        accessibilityLabel="打开插件管理"
-        tooltip={<HintTooltip label="插件管理" />}
-        style={{
-          height: 28,
-          paddingHorizontal: 9,
-          flexDirection: "row",
-          alignItems: "center",
-          gap: 5,
-          borderRadius: 8,
-          backgroundColor: colors.controlBg(),
-          borderWidth: 1,
-          borderColor: colors.controlBorder(),
-        }}
-        hoverStyle={{ backgroundColor: colors.controlHover(), borderColor: colors.activeBorder() }}
-        onPress={() => openSettingsWindow("plugins")}
-      >
-        <PluginGridGlyph />
-        <Text style={{ fontSize: 11, fontWeight: "600", color: colors.secondary() }}>
-          插件管理
-        </Text>
-      </View>
       <View
         testID="settings-button"
         accessibilityLabel="打开设置"

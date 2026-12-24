@@ -102,8 +102,9 @@ test("installed plugins page supports filters, search, details and updates", asy
     },
   };
   const app = await open("../../App.tsx", { platform: "macos", network });
-  await app.press("id:plugin-manager-button");
+  await app.press("id:settings-button");
   await app.waitUntil(() => app.windowIds().includes("settings"));
+  await app.press("id:settings-tab-plugins");
   await app.waitFor("text:已安装插件");
   expect(app.texts().includes("全部")).toBeTruthy();
   expect(app.texts().includes("运行中")).toBeTruthy();
