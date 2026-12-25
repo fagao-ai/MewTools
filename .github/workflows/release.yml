@@ -33,7 +33,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest
+          - os: macos-15-intel
             target: macos
             artifact: mewtools-macos
           - os: windows-latest
@@ -206,9 +206,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.tag }}
-          TARGET_SHA: ${{ github.sha }}
+          TARGET_SHA: ${{ github.event_name == 'push' && github.sha || '' }}
         run: |
           set -euo pipefail
+          if [ -z "$TARGET_SHA" ]; then
+            TARGET_SHA="$(gh api "repos/${GH_REPO}/commits/${TAG}" --jq .sha)"
+          fi
+          export TARGET_SHA
           ls -la dist
           (cd dist && sha256sum Mewtools-* > SHA256SUMS.txt)
           cat > release-notes.md <<'EOF'
