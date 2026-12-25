@@ -15,7 +15,12 @@ import {
   recentExpanded,
 } from "./state";
 import { findPlugin, pluginIcon, pluginName } from "./plugin_loader";
-import { matchesSearch, normalizeSearchText, scoreSearchText } from "./pinyin";
+import {
+  matchesSearch,
+  normalizeSearchText,
+  scoreDescriptionText,
+  scoreSearchText,
+} from "./pinyin";
 import { evaluateExpression } from "./calculator";
 import { RECENT_VISIBLE, recentItems, usageRevision, usageStats } from "./usage";
 import {
@@ -323,7 +328,7 @@ export function filterItems(query: string): SearchItem[] {
     const name = pluginName(plugin);
     const pluginScore = Math.max(
       scoreSearchText(name, normalized) ?? -Infinity,
-      scoreSearchText(plugin.id, normalized) ?? -Infinity,
+      scoreSearchText(plugin.id, normalized, { allowSubsequence: false }) ?? -Infinity,
     );
     if (Number.isFinite(pluginScore)) {
       const item: SearchItem = {
@@ -439,7 +444,7 @@ export function filterItems(query: string): SearchItem[] {
 
   const clipboardMatches: RankedItem[] = [];
   clipboardHistory().forEach((item, index) => {
-    const score = scoreSearchText(item.text.slice(0, 200), normalized);
+    const score = scoreDescriptionText(item.text.slice(0, 200), normalized);
     if (score === null) return;
     clipboardMatches.push({
       item: {

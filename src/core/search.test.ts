@@ -23,6 +23,16 @@ test("app search matches display names, aliases and pinyin", () => {
   };
   expect(scoreAppItem(terminal, "terminal")).not.toBeNull();
   expect(scoreAppItem(terminal, "zhongduan")).not.toBeNull();
+
+  const monitor = {
+    id: "app:ActivityMonitor",
+    name: "活动监视器",
+    aliases: ["Activity Monitor"],
+    type: "app" as const,
+  };
+  expect(scoreAppItem(monitor, "activity monitor")).not.toBeNull();
+  expect(scoreAppItem(monitor, "huodongjianshiqi")).not.toBeNull();
+  expect(scoreAppItem(monitor, "hdjsq")).not.toBeNull();
 });
 
 test("over commands prefer typed text over clipboard unless the command name is typed", () => {

@@ -20,7 +20,11 @@ import {
   matchesRegexCommand,
   matchesWindowCommand,
 } from "./command_match";
-import { normalizeSearchText, scoreSearchText } from "./pinyin";
+import {
+  normalizeSearchText,
+  scoreDescriptionText,
+  scoreSearchText,
+} from "./pinyin";
 import { openPlugin } from "./actions";
 import { captureCommandContext } from "./context_capture";
 
@@ -186,9 +190,9 @@ export function buildSuperPanelItems(
       if (normalized) {
         score = Math.max(
           scoreSearchText(name, normalized) ?? -Infinity,
-          scoreSearchText(desc, normalized) ?? -Infinity,
+          scoreDescriptionText(desc, normalized) ?? -Infinity,
           scoreSearchText(title, normalized) ?? -Infinity,
-          scoreSearchText(feature.code, normalized) ?? -Infinity,
+          scoreSearchText(feature.code, normalized, { allowSubsequence: false }) ?? -Infinity,
         );
         if (!Number.isFinite(score)) continue;
       }

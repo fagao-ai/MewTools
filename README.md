@@ -13,7 +13,10 @@
 
 ## 开发
 
+搜索使用 `pinyin-pro`（与 ZTools 前端同版本），由 pnpm 管理；首次运行或跑测试/类型检查前先安装依赖（CI 使用 pnpm 10 与 Node 22）：
+
 ```sh
+pnpm install
 nsh run --target macos
 nsh run --target windows
 nsh run --target linux

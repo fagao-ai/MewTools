@@ -27,7 +27,11 @@ import {
   stopPlugin,
   uninstallPlugin,
 } from "./plugin_admin";
-import { normalizeSearchText, scoreSearchText } from "./pinyin";
+import {
+  normalizeSearchText,
+  scoreDescriptionText,
+  scoreSearchText,
+} from "./pinyin";
 import { settings, updateSettings } from "./settings";
 import { plugins } from "./state";
 
@@ -285,9 +289,9 @@ export function searchMarketPlugins(queryText: string): MarketPlugin[] {
       score: Math.max(
         scoreSearchText(plugin.title, normalized) ?? -Infinity,
         scoreSearchText(plugin.name, normalized) ?? -Infinity,
-        scoreSearchText(plugin.description, normalized) ?? -Infinity,
-        scoreSearchText(plugin.author, normalized) ?? -Infinity,
-        scoreSearchText(plugin.categoryTitle, normalized) ?? -Infinity,
+        scoreDescriptionText(plugin.description, normalized) ?? -Infinity,
+        scoreDescriptionText(plugin.author, normalized) ?? -Infinity,
+        scoreDescriptionText(plugin.categoryTitle, normalized) ?? -Infinity,
       ),
     }))
     .filter((entry) => Number.isFinite(entry.score))

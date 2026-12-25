@@ -9,7 +9,11 @@ import {
   updateAllMarketPlugins,
 } from "../core/plugin_market";
 import { launchPlugin } from "../core/plugin_admin";
-import { normalizeSearchText, scoreSearchText } from "../core/pinyin";
+import {
+  normalizeSearchText,
+  scoreDescriptionText,
+  scoreSearchText,
+} from "../core/pinyin";
 import { pluginDisplayName } from "./PluginUi";
 import {
   installedMessage,
@@ -49,9 +53,9 @@ export function filteredInstalledPlugins(): InstalledPlugin[] {
       order,
       score: Math.max(
         scoreSearchText(pluginDisplayName(plugin), normalized) ?? -Infinity,
-        scoreSearchText(plugin.id, normalized) ?? -Infinity,
-        scoreSearchText(plugin.manifest.description || "", normalized) ?? -Infinity,
-        scoreSearchText(plugin.manifest.author || "", normalized) ?? -Infinity,
+        scoreSearchText(plugin.id, normalized, { allowSubsequence: false }) ?? -Infinity,
+        scoreDescriptionText(plugin.manifest.description || "", normalized) ?? -Infinity,
+        scoreDescriptionText(plugin.manifest.author || "", normalized) ?? -Infinity,
       ),
     }))
     .filter((entry) => Number.isFinite(entry.score))

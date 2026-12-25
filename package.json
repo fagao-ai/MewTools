@@ -1,0 +1,9 @@
+{
+  "name": "mewtools",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "dependencies": {
+    "pinyin-pro": "3.28.1"
+  }
+}

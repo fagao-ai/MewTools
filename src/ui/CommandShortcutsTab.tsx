@@ -11,7 +11,11 @@ import {
   removeCommandShortcut,
   type CommandTarget,
 } from "../core/command_shortcuts";
-import { normalizeSearchText, scoreSearchText } from "../core/pinyin";
+import {
+  normalizeSearchText,
+  scoreDescriptionText,
+  scoreSearchText,
+} from "../core/pinyin";
 import { Card, PillButton, SectionTitle } from "./SettingsUi";
 
 const TYPE_LABELS: Record<string, string> = {
@@ -39,8 +43,8 @@ function filteredTargets(): CommandTarget[] {
       score: Math.max(
         scoreSearchText(target.label, normalized) ?? -Infinity,
         scoreSearchText(target.pluginName, normalized) ?? -Infinity,
-        scoreSearchText(target.desc, normalized) ?? -Infinity,
-        scoreSearchText(target.cmd, normalized) ?? -Infinity,
+        scoreDescriptionText(target.desc, normalized) ?? -Infinity,
+        scoreSearchText(target.cmd, normalized, { allowSubsequence: false }) ?? -Infinity,
       ),
     }))
     .filter((entry) => Number.isFinite(entry.score))
