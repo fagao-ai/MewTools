@@ -85,8 +85,8 @@ nsh package --target linux
 仓库内置 `.github/workflows/release.yml`，推送 `v*` 标签会自动构建并创建 GitHub Release：
 
 ```sh
-git tag v0.1.0
-git push origin v0.1.0
+git tag v0.2.0
+git push origin v0.2.0
 ```
 
 - macOS：Universal（Apple Silicon + Intel）`.dmg` 安装镜像 + `.zip` 便携包，ad-hoc 签名
