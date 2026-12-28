@@ -203,7 +203,8 @@ jobs:
 
       - name: Create or update release
         env:
-          GH_TOKEN: ${{ github.token }}
+          # 组织可能关闭 GITHUB_TOKEN 写权限；配置 RELEASE_TOKEN（contents: write）时优先使用
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.tag }}
           TARGET_SHA: ${{ github.event_name == 'push' && github.sha || '' }}

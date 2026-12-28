@@ -93,6 +93,7 @@ git push origin v0.2.0
 - Windows：`-setup.exe` 安装程序 + `.zip` 便携包
 - Linux：`.AppImage`、`.deb`、`.rpm` 安装包 + `.tar.gz` 便携包（x86_64）
 - 也支持在 GitHub Actions 页面手动运行 `Release` 工作流；填写 `tag` 会发布 Release，留空只构建工作流产物
+- 如果组织关闭了 GitHub Actions 写权限导致 `GITHUB_TOKEN` 无法创建 Release，请在仓库 Secrets 中配置 `RELEASE_TOKEN`（需要 `contents: write` 权限的 PAT），工作流会优先使用它
 
 ## 目录
 
