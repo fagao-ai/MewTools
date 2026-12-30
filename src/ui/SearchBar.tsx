@@ -32,23 +32,18 @@ effect(() => {
 });
 
 effect(() => {
-  const removeVertical = keymap.bind(
+  const removeNavigation = keymap.bind(
     {
       up: () => handleKey({ key: "ArrowUp" }),
       down: () => handleKey({ key: "ArrowDown" }),
-    },
-    { when: "always", passThrough: true },
-  );
-  const removeHorizontal = keymap.bind(
-    {
-      left: () => navigateLauncherItems("ArrowLeft"),
-      right: () => navigateLauncherItems("ArrowRight"),
+      left: () => handleKey({ key: "ArrowLeft" }),
+      right: () => handleKey({ key: "ArrowRight" }),
+      escape: () => handleKey({ key: "Escape" }),
     },
     { when: "always", passThrough: true },
   );
   return () => {
-    removeVertical();
-    removeHorizontal();
+    removeNavigation();
   };
 });
 
@@ -273,7 +268,6 @@ export function SearchBar() {
             executeItem(selectedIndex());
           }
         }}
-        onKeyPress={handleKey}
         style={{
           flex: 1,
           height: 34,
